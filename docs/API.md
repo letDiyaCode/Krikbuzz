@@ -1,0 +1,122 @@
+# HTTP and WebSocket contracts
+
+[System design](ARCHITECTURE.md) · Part 01 specification
+
+The first table preserves the supplied competition contract. **Proposed** sections fill gaps in the brief for review before implementation. JSON examples use illustrative data.
+
+## Required routes
+
+| Method | Path | Required behavior |
+| --- | --- | --- |
+| GET | `/api/health` | Exactly `{"status":"ok"}` |
+| POST | `/api/auth/signup` | Accept `{"email":"...","password":"...","name":"..."}` and return `{"token":"...","user":{}}` with user details |
+| POST | `/api/auth/login` | Accept `{"email":"...","password":"..."}` and return `{"token":"...","user":{}}` with user details |
+| GET | `/api/matches` | List matches including the always-live `demo` |
+| GET | `/api/matches/:id/balls?since=<seq>` | Return `{"balls":[]}` populated with every delivery strictly after the cursor, ascending |
+| WS | `/ws?matchId=<id>&since=<seq>` | Replay missed balls in order, then stream live balls without gaps or duplicates |
+| POST | `/api/matches/:id/predictions` | Accept `{"innings":1,"over":15,"bucket":"6-10"}` before the over starts |
+| GET | `/api/matches/:id/leaderboard` | Return users ranked by accumulated points |
+| POST | `/api/matches/:id/chat` | Authenticate, limit to five messages per ten seconds per user and moderate before saving. Reject abusive messages with 422 |
+| POST | `/api/matches/:id/ask` | Accept `{"question":"Who is the top scorer?"}` and return `{"answer":"..."}` grounded in stored facts |
+| POST | `/api/matches/:id/simulate` | Admin only |
+
+Use JSON over HTTPS and WebSocket over TLS in production. Protected HTTP requests use `Authorization: Bearer <JWT>`. Admins inherit fan permissions. Required prediction buckets are `0-5`, `6-10` and `11+`.
+
+## Proposed HTTP details
+
+Public reads include matches, balls, standings, chat history and the read-only socket. Signup and login are public. Predictions, chat submission and questions require a fan or admin. Reject unknown input fields on writes, especially role on signup. Validate identifiers, integer ranges and nonempty strings before invoking services.
+
+| Operation | Success and additional details |
+| --- | --- |
+| Health | 200 liveness, independent of Gemini availability |
+| Signup / login | 201 / 200. User contains id, name, email and role (fan or admin). Never serialize credentials or password hashes. |
+| Matches | 200 `{"matches":[{"id":"demo","cycleId":"c1","status":"live","seq":88,"innings":1,"runs":121,"wickets":3,"legalBalls":82,"runRate":8.85}]}` |
+| Balls | 200. Each item uses the ball event shape below. An omitted cursor defaults to zero. An empty range returns an empty array. No implicit result cap. |
+| Predictions | 201 `{"prediction":{"id":"p1","innings":1,"over":15,"bucket":"6-10","status":"pending"}}`. One-based innings and over. Accept optional cycleId and reject stale values. When absent, resolve the current cycle under lock. |
+| Leaderboard | 200 `{"leaderboard":[{"rank":1,"userId":"u1","name":"Asha","points":13}]}`. Current cycle, descending points then ascending user ID for stable ordinal ranks. |
+| Chat | Accept `{"message":"Great shot!"}`. Return 201 with the saved chat event below. |
+| Ask | 200, including `{"answer":"That information is unavailable for this match."}` when facts are missing. Default to the active cycle and current innings unless specified. |
+| Simulate | Accept an empty body or `{}`. Advance one generated delivery under the same lock as the scheduler. Return 200 with the committed ball event. |
+
+### Proposed supporting reads
+
+- GET `/api/matches/:id` returns a consistent snapshot containing match, recent balls, current players, teams, next prediction target and last committed seq. Query the snapshot in one consistent read, then subscribe from that seq. Use null for a closed prediction target.
+- GET `/api/matches/:id/chat` returns `{"messages":[]}` with up to 50 recent chat events, oldest first. Subscribe before fetching and merge by message ID.
+- GET `/api/matches/:id/balls/:seq` returns one ball including its latest commentary. Refresh unresolved lines after reconnect or a missed commentary notification.
+
+### Proposed errors
+
+Use a stable envelope such as `{"error":{"code":"OVER_LOCKED","message":"This over has started."}}`. Keep secrets, provider responses and stack traces out of errors.
+
+| HTTP | Cases |
+| --- | --- |
+| 400 | Invalid JSON, cursor, bucket, target format or empty input |
+| 401 | Missing, invalid or expired credentials |
+| 403 | Authenticated fan attempting simulation |
+| 404 | Unknown match or delivery |
+| 409 | Duplicate email or prediction, stale cycle, unavailable target or locked over |
+| 422 | Abusive chat message |
+| 429 | Chat window exceeded. Include Retry-After in seconds. |
+| 503 | Moderation unavailable or required storage unavailable |
+
+## WebSocket events
+
+The competition requires JSON ball messages with `type: "ball"`, increasing integer seq and delivery data. The remaining fields and event types below are proposed. Each connection belongs to a single match. No client writes are needed on the socket.
+
+### Ball
+
+```json
+{
+  "type": "ball",
+  "matchId": "demo",
+  "cycleId": "c1",
+  "seq": 88,
+  "innings": 1,
+  "over": 14,
+  "delivery": {
+    "strikerId": "a1",
+    "nonStrikerId": "a2",
+    "bowlerId": "b1",
+    "batRuns": 4,
+    "wides": 0,
+    "noBalls": 0,
+    "byes": 0,
+    "legByes": 0,
+    "legal": true,
+    "dismissal": null,
+    "dismissedPlayerId": null
+  },
+  "scoreAfter": {"runs": 121, "wickets": 3, "legalBalls": 82, "runRate": 8.85},
+  "commentary": null,
+  "createdAt": "2026-12-27T10:00:00Z"
+}
+```
+
+The sequence starts at one and increases by one per committed delivery, including wides and no-balls. A null commentary indicates pending work. History may contain a completed line. Overs are derived from legalBalls. On innings or cycle change, refresh the current snapshot and ignore an older snapshot if the client has already advanced.
+
+### Proposed auxiliary events
+
+```json
+{"type":"commentary","matchId":"demo","ballSeq":88,"text":"Four runs off the bat!"}
+```
+
+```json
+{"type":"chat","matchId":"demo","id":"m1","userId":"u1","name":"Asha","message":"Great shot!","createdAt":"2026-12-27T10:00:01Z"}
+```
+
+```json
+{"type":"leaderboard.updated","matchId":"demo","cycleId":"c1","innings":1,"over":14}
+```
+
+```json
+{"type":"match.updated","matchId":"demo","cycleId":"c2","innings":1}
+```
+
+Merge commentary by match and ballSeq, buffering an early line until its ball arrives. Deduplicate chat by id. Refresh rankings after settlement and the snapshot on innings or cycle transition. Auxiliary events never advance the delivery cursor and are refreshed through HTTP on reconnect.
+
+### Proposed connection lifecycle
+
+1. Connect to `/ws?matchId=demo&since=0` for all history or use the last applied nonnegative integer sequence. Reject invalid parameters with HTTP 400 and unknown matches with 404 before upgrade. For a cursor ahead of the stream reject with 409. After repeated failed upgrades refresh the HTTP snapshot since browsers may hide handshake status.
+2. Buffer live arrivals during ordered replay as described in the [handoff design](ARCHITECTURE.md#replay-and-live-handoff). Use WebSocket ping/pong to detect dead peers.
+3. Apply only the next contiguous sequence. Ignore already applied events. On a gap reconnect from the last contiguous cursor. Keep cursor and score together, or reload a snapshot when state is lost.
+4. Close overloaded connections with 1013 and service restarts with 1012. Retry using bounded exponential backoff with jitter. Reconcile auxiliary state after connecting.

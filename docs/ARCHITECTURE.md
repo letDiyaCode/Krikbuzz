@@ -1,0 +1,267 @@
+# Krikbuzz Live architecture
+
+Part 01 design for the India AI Open Competition. See the [wire contracts](API.md) for exact competition fields and proposed extensions. All runtime behavior below is planned. The decisions under “Open decisions” need confirmation before the affected work begins.
+
+## System and deployment
+
+Run a modular monolith with one Node process initially. Express and ws share the HTTP server, application services and database access. This lets the simulator and HTTP commands use one write path. Strict TypeScript domain functions accept state and commands and return transitions without depending on Express, Prisma, sockets or Gemini.
+
+```mermaid
+flowchart LR
+  V[Vercel · Next.js] -->|HTML and React assets| B[Mobile or desktop browser]
+  subgraph R[Render · always-on Node service]
+    H[Express HTTP] --> A[Application modules]
+    S[Scheduler] --> E[Match engine]
+    A -->|Admin command| E
+    E --> P[Prisma repositories]
+    A --> P
+    W[ws subscriptions and replay] -->|Read history| P
+    P -->|After commit| W
+    J[Commentary worker] --> P
+  end
+  B -->|HTTPS| H
+  B <-->|WSS| W
+  P --> D[(Supabase PostgreSQL)]
+  A -->|Moderation and grounded questions| G[Gemini]
+  J --> G
+  J -->|Saved commentary| W
+```
+
+Deploy frontend and backend separately. The browser connects directly to Render for HTTPS and WSS. Allow the deployed frontend origin in CORS and validate browser socket origins separately. Keep the database URL, JWT signing secret and Gemini key on Render. Only public API and socket origins belong in the browser bundle. Document names in .env.example during setup and keep local .env files out of Git.
+
+Choose an always-on plan with WebSocket support and place the backend near the database. Use a bounded connection pool, apply migrations once before rollout and check database readiness before starting the simulator. On shutdown stop scheduling, finish active writes and close sockets so clients reconnect. A sleeping service cannot meet the continuous demo requirement. A single instance still has downtime risk during crashes or deployments.
+
+## Frontend boundaries
+
+Next.js renders the page shell and navigation. React client components own interactive state. Tailwind provides mobile-first layouts. Keep the live score and prediction deadline visible on narrow screens, with feed, rankings, chat and questions accessible by keyboard. Provide labeled controls, focus indicators, text status cues, polite announcements for score changes and an option to pause feed scrolling.
+
+| Owner | Inputs and responsibilities |
+| --- | --- |
+| Auth forms and session | Submit signup/login, keep bearer token in memory, clear on expiry and prompt for login. Server authorizes every protected command. |
+| Match dashboard | Load match summaries and link to the selected match. Show an empty state when none exist. |
+| Match page store | Initialize score and cursor from the same snapshot. Keep one socket per active match, dispose it on navigation and merge events by identity. |
+| Scoreboard and feed | Render authoritative totals, ordered deliveries and commentary keyed by sequence. Show commentary as pending until available. |
+| Prediction panel and rankings | Use server target and deadline state, disable duplicate submissions and refetch standings after scoring. Show a closed-over response if server state advances. |
+| Fan chat | Merge history and socket messages by ID, show pending submission, moderation rejection and retry timing. |
+| Ask the Match | Send questions and display the answer, unavailable data or service failure separately. |
+
+Use a shared HTTP client for validation errors, loading, empty results and retries of reads. During reconnect show the last score as stale. Back off with jitter, resume from the last contiguous applied sequence and refresh chat, standings and pending commentary. Never advance the ball cursor from another event type.
+
+## Backend boundaries
+
+| Owner | Responsibilities |
+| --- | --- |
+| HTTP adapters | Parse and validate inputs, authenticate, authorize, map errors, expose health and invoke services. |
+| Authentication | Normalize email, hash with bcrypt, issue expiring JWTs, verify identity and enforce current roles. Public signup always creates a fan. |
+| Match and innings | Read snapshots and history, manage teams, active cycle, innings transitions, target and result. |
+| Match engine | Generate valid outcomes, apply scoring and batter changes, produce a new state and delivery record. |
+| Predictions | Validate the upcoming target under lock, enforce uniqueness and settle completed overs once. |
+| Leaderboard | Aggregate settled points for the selected cycle, order ties deterministically. |
+| Chat | Enforce per-user limits across matches, request moderation, persist accepted messages and notify subscribers. |
+| AI | Isolate Gemini calls, process commentary jobs, moderate chat and answer supported statistical queries. |
+| Realtime engine | Track subscriptions, replay persisted events, order live delivery and bound slow-client buffers. |
+| Repositories | Provide transactional writes and indexed reads. PostgreSQL holds authoritative history and recoverable snapshots. |
+
+## Data model
+
+Proposed logical ERD. A match is a stable public stream. A cycle identifies one contest within it. This separation keeps the public ID `demo` and its sequence valid across restarts and new contests.
+
+```mermaid
+erDiagram
+  TEAM ||--o{ PLAYER : fields
+  MATCH ||--o{ CYCLE : hosts
+  TEAM ||--o{ CYCLE : home
+  TEAM ||--o{ CYCLE : away
+  CYCLE ||--o{ INNINGS : contains
+  TEAM ||--o{ INNINGS : bats
+  INNINGS ||--o{ DELIVERY : records
+  MATCH ||--o{ DELIVERY : sequences
+  PLAYER ||--o{ DELIVERY : strikes
+  PLAYER ||--o{ DELIVERY : bowls
+  DELIVERY ||--|| COMMENTARY_JOB : schedules
+  ACCOUNT ||--o{ PREDICTION : submits
+  INNINGS ||--o{ PREDICTION : targets
+  ACCOUNT ||--o{ CHAT_MESSAGE : sends
+  MATCH ||--o{ CHAT_MESSAGE : scopes
+  ACCOUNT {
+    string id PK
+    string email UK
+    string passwordHash
+    string name
+    string role
+  }
+  TEAM {
+    string id PK
+    string name
+  }
+  PLAYER {
+    string id PK
+    string teamId FK
+    string name
+  }
+  MATCH {
+    string id PK
+    int lastSeq
+    datetime nextDueAt
+  }
+  CYCLE {
+    string id PK
+    string matchId FK
+    string homeTeamId FK
+    string awayTeamId FK
+    string status
+    int oversLimit
+  }
+  INNINGS {
+    string id PK
+    string cycleId FK
+    int number
+    string battingTeamId FK
+    int runs
+    int wickets
+    int legalBalls
+    string strikerId FK
+    string nonStrikerId FK
+    string bowlerId FK
+    string status
+  }
+  DELIVERY {
+    string id PK
+    string matchId FK
+    string inningsId FK
+    int seq
+    int over
+    string strikerId FK
+    string nonStrikerId FK
+    string bowlerId FK
+    int batRuns
+    int wides
+    int noBalls
+    int byes
+    int legByes
+    boolean legal
+    string dismissal
+    string dismissedPlayerId FK
+    json scoreAfter
+    string commentary
+    datetime createdAt
+  }
+  COMMENTARY_JOB {
+    string deliveryId PK, FK
+    string status
+    int attempts
+    datetime retryAt
+  }
+  PREDICTION {
+    string id PK
+    string userId FK
+    string inningsId FK
+    int over
+    string bucket
+    int points
+    string status
+  }
+  CHAT_MESSAGE {
+    string id PK
+    string matchId FK
+    string userId FK
+    string message
+    datetime createdAt
+  }
+```
+
+- Enforce unique delivery (matchId, seq), innings (cycleId, number) and prediction (userId, inningsId, over). Ensure delivery match ownership agrees with its innings through relational constraints. Allow one active cycle per match and one active innings per cycle.
+- Index delivery (inningsId, over), prediction (inningsId, over, status), chat (matchId, createdAt, id) and pending jobs by retry time. Use the unique stream index for ordered range scans.
+- Constrain counts to nonnegative integers and roles, buckets and settlement states to supported values. Pending and void predictions have null points. A settled miss has zero points.
+- Preserve delivery facts and score after each ball for deterministic replay. Update commentary separately. Derive batting runs from batRuns by striker, total extras from components and rankings from settled predictions. Use a consistent database snapshot for multi-query reads.
+
+## Match and prediction flow
+
+```mermaid
+sequenceDiagram
+  participant T as Scheduler or admin
+  participant E as Match service
+  participant D as PostgreSQL
+  participant W as WebSocket hub
+  participant A as AI worker
+  T->>E: Request a delivery
+  E->>D: Begin and lock match row
+  D-->>E: Current innings, lastSeq and due time
+  E->>E: Check eligibility and compute transition
+  E->>D: Save ball, score, sequence, settlements and job
+  D-->>E: Commit
+  E->>W: Notify committed sequence
+  W-->>W: Drain ordered deliveries to subscribers
+  A->>D: Claim pending commentary job
+  A->>A: Request Gemini line from delivery facts
+  A->>D: Save line and mark complete
+  A->>W: Notify commentary by match and sequence
+```
+
+1. Schedule the demo independently of connected users. Target a two-second cadence to leave headroom under the three-second maximum gap. Persist nextDueAt and recheck it under the match lock to prevent competing schedulers advancing the same tick. Recover overdue work on startup and monitor actual commit gaps.
+2. Serialize admin and automatic writes on the same row. Allocate lastSeq + 1 in the transaction so rollback consumes no sequence. On failure retry from persisted state. Never broadcast uncommitted results.
+3. Before a delivery, the one-based over is floor(legalBalls / 6) + 1. Add bat runs and every extra exactly once. Wides and no-balls are illegal. Ordinary balls, standalone byes and leg-byes are legal. A no-ball with byes remains illegal. Restrict generated dismissals to valid combinations. Rotate strike using completed running runs, account for the dismissed player and switch ends after six legal balls.
+4. Display completed overs and remainder separated by a dot. Run rate is 6 × runs / legalBalls, displayed as zero before the first legal ball. End an over only on a legal ball reaching a multiple of six. End innings on the configured limit, all out or a successful chase. Persist final score before advancing to the next innings or cycle.
+5. Offer the next unstarted over while the current over is in progress. Before any attempt in an innings, offer over one. Serialize prediction acceptance on the same match lock, recheck cycle, innings, target and absence of a delivery for that over. Even an opening wide locks the over. A unique constraint rejects concurrent duplicates.
+6. On completion sum all over runs including extras. For ordered buckets 0–5, 6–10 and 11+, award 10 for an exact match, 3 for distance one and 0 for distance two. Settle pending rows only, in the delivery transaction. Proposed policy voids unfinished and unplayed overs. Notify clients to refresh standings after commit.
+
+## Replay and live handoff
+
+```mermaid
+sequenceDiagram
+  participant C as Browser
+  participant H as Hub
+  participant D as PostgreSQL
+  C->>H: Subscribe with last applied sequence S
+  H->>H: Register buffering subscriber
+  H->>D: Read committed high-water mark H
+  H->>D: Read S < seq <= H in ascending batches
+  D-->>H: Historical deliveries
+  H-->>C: Replay ordered balls
+  H->>H: Drop overlap, drain contiguous buffer, switch to live
+  H-->>C: Next committed ball
+```
+
+Register before reading the high-water mark. Use one serialized send queue per subscriber and perform the final buffer check and mode change without yielding. Suppress sequences already queued. On a gap, fetch the missing range before sending later balls. A periodic per-match database check repairs a lost post-commit notification even without a later ball. On process loss reconnect from client state.
+
+Bound socket buffered bytes and replay memory. Disconnect slow consumers for cursor-based recovery. The browser ignores duplicates and requests recovery on gaps. This gives ordered, once-applied state despite transport retries. For first load use a current snapshot with its own sequence and recent feed to avoid replaying the entire demo. The mandatory history API still returns every requested later ball.
+
+## Chat and AI flows
+
+```mermaid
+flowchart TD
+  C[Chat request] --> L[Authenticate, validate and rate limit]
+  L --> M[Gemini moderation]
+  M -->|Abusive| X[HTTP 422]
+  M -->|Unavailable| U[HTTP 503]
+  M -->|Accepted| P[Persist message]
+  P --> W[Broadcast to match]
+  Q[Authenticated question] --> I[Identify supported statistic and player]
+  I --> D[Read verified facts at one sequence]
+  D -->|Missing or ambiguous| N[Answer unavailable]
+  D -->|Available| G[Gemini selects phrasing and fact references]
+  G --> V[Validate references and render verified answer]
+```
+
+- Count chat attempts in a sliding ten-second window per authenticated user before moderation. Allow five, then return 429. A single-process limiter resets on restart. Use shared storage if durable enforcement or multiple replicas are required. Never store or emit unapproved message text.
+- Claim commentary jobs with expiring leases, limit concurrent requests, time out failures and reschedule with backoff. Keep failed work recoverable and alert on queue age. One line per delivery uses only that delivery. At a two-second cadence budget for 43,200 lines per day plus chat and questions. Verify Gemini capacity before deployment.
+- Support allowlisted queries for top scorers, individual totals, wickets and run rate. Treat questions as untrusted input. Never execute generated SQL. Restrict output to approved templates and verified fact references, including player identity, innings and units. Reject unsupported claims and use a deterministic verified sentence if generation fails. Explicitly report unavailable facts.
+
+## Verification plan
+
+| Scope | Acceptance evidence to collect |
+| --- | --- |
+| Domain | Seeded delivery sequences including mixed extras, opening illegal balls, wickets, strike changes, chase and innings rollover. Rebuild scores from history. |
+| HTTP and persistence | Supertest checks required shapes, role denial, invalid inputs, duplicate requests, rollback and restart recovery against a test PostgreSQL database. |
+| Realtime | Inject writes during replay and handoff, lose notifications and reconnect repeatedly. Compare each applied sequence list to database history. |
+| Production load | Connect 50 clients on the deployed link. Measure commit-to-receipt with synchronized clocks and record maximum latency per ball across clients. Require every live receipt within one second and every demo gap at most three seconds. |
+| Predictions | Race submissions against first attempts, check all nine bucket combinations and retry settlement without double awards. |
+| AI and chat | Simulate quota errors, timeouts, abusive input, sixth attempt, missing statistics and invented facts. Check persistence and broadcast behavior. |
+| UI | Test mobile widths, keyboard and screen-reader navigation, slow network, empty history, reconnect and error recovery. |
+
+## Open decisions
+
+- Confirm format and cycle policy. Proposed T20 cycles retain the demo sequence and chat, reset cycle standings and void incomplete overs. Confirm first-over prediction windows during continuous rollover.
+- Confirm unspecified evaluator fields, public read access, over numbering, admin simulation semantics and optional cycle identifiers in the [API specification](API.md). Without a cycle identifier a stale prediction can match the same innings and over in a later cycle.
+- Verify always-on hosting, connection budgets, Gemini quota, history growth and live latency. Do not truncate required replay history. Confirm admin provisioning through a secure seed.
+- Redis fan-out, innings highlights, PWA, voice and notifications are deferred until mandatory features work. Keep a single authoritative writer if scaling out.
