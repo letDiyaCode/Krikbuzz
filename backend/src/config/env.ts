@@ -27,6 +27,7 @@ if (!url || !["http:", "https:"].includes(url.protocol) ||
 }
 
 export const env = {
+  databaseUrl: process.env.DATABASE_URL,
   nodeEnv,
   port: Number(port),
   frontendOrigin: url.origin,

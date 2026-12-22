@@ -62,3 +62,6 @@ temp/
 
 # Deployment
 .vercel
+
+# Prisma generated client
+/backend/src/generated/prisma/
