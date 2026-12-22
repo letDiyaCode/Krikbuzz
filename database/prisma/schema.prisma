@@ -41,33 +41,37 @@ enum DismissalType {
 }
 
 model User {
-  id           String   @id @default(cuid())
+  id           String        @id @default(cuid())
   name         String
   /// Normalize before storage and lookup.
-  email        String   @unique
+  email        String        @unique
   passwordHash String
-  role         Role     @default(FAN)
-  createdAt    DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+  role         Role          @default(FAN)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
 }
 
 model Match {
   /// Accepts stable public identifiers such as "demo".
-  id             String      @id @default(cuid())
+  id             String        @id @default(cuid())
   title          String
   homeTeamId     String
   awayTeamId     String
-  status         MatchStatus @default(SCHEDULED)
-  currentCycle   Int         @default(1)
-  currentInnings Int         @default(1)
+  status         MatchStatus   @default(SCHEDULED)
+  currentCycle   Int           @default(1)
+  currentInnings Int           @default(1)
   oversLimit     Int
   /// Increment under the match lock in the same transaction as the ball insert.
   /// Never reset at innings or cycle boundaries.
-  lastSeq        Int         @default(0)
-  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime    @updatedAt @db.Timestamptz(3)
+  lastSeq        Int           @default(0)
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
   innings        Innings[]
   balls          Ball[]
+  predictions    Prediction[]
+  chatMessages   ChatMessage[]
 }
 
 model Innings {
@@ -85,6 +89,7 @@ model Innings {
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
   balls         Ball[]
+  predictions   Prediction[]
 
   // Resolve the current innings and allow numbering to restart each cycle.
   @@unique([matchId, cycle, number])
@@ -117,9 +122,87 @@ model Ball {
   dismissal         DismissalType?
   dismissedPlayerId String?
   createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  commentary        Commentary?
 
   // Ordered replay across the entire match stream.
   @@unique([matchId, seq])
   // Ordered over retrieval and duplicate attempt prevention.
   @@unique([inningsId, over, deliveryInOver])
+}
+
+enum PredictionBucket {
+  ZERO_TO_FIVE @map("0-5")
+  SIX_TO_TEN   @map("6-10")
+  ELEVEN_PLUS  @map("11+")
+}
+
+enum PredictionStatus {
+  PENDING
+  SETTLED
+  VOID
+}
+
+enum ModerationStatus {
+  APPROVED
+  REMOVED
+}
+
+enum CommentaryStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model Prediction {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  matchId   String
+  match     Match            @relation(fields: [matchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  inningsId String
+  innings   Innings          @relation(fields: [matchId, inningsId], references: [matchId, id], onDelete: Restrict, onUpdate: Cascade)
+  over      Int
+  bucket    PredictionBucket
+  status    PredictionStatus @default(PENDING)
+  /// Null while pending or void. Zero is a settled miss.
+  points    Int?
+  createdAt DateTime         @default(now()) @db.Timestamptz(3)
+  settledAt DateTime?        @db.Timestamptz(3)
+
+  // The leading columns also locate all predictions for over settlement.
+  @@unique([matchId, inningsId, over, userId])
+  // Group settled predictions by fan for match standings.
+  @@index([matchId, status, userId])
+}
+
+model ChatMessage {
+  id               String           @id @default(cuid())
+  matchId          String
+  match            Match            @relation(fields: [matchId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  userId           String
+  user             User             @relation(fields: [userId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  message          String
+  /// Insert only after approval. Rejected submissions are never stored.
+  moderationStatus ModerationStatus
+  createdAt        DateTime         @default(now()) @db.Timestamptz(3)
+
+  // Stable pagination even when messages share a timestamp.
+  @@index([matchId, createdAt, id])
+}
+
+model Commentary {
+  id          String           @id @default(cuid())
+  ballId      String           @unique
+  ball        Ball             @relation(fields: [ballId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  text        String?
+  status      CommentaryStatus @default(PENDING)
+  attempts    Int              @default(0)
+  /// Next eligible retry time or the expiry of a processing lease.
+  availableAt DateTime         @default(now()) @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @db.Timestamptz(3)
+
+  // Find due work without scanning completed commentary.
+  @@index([status, availableAt])
 }
