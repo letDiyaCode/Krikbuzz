@@ -13,9 +13,14 @@
     "db:check": "node --import tsx src/database/check.ts",
     "prebuild": "npm run db:generate",
     "pretypecheck": "npm run db:generate",
-    "predb:check": "npm run db:generate"
+    "predb:check": "npm run db:generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:status": "prisma migrate status",
+    "predb:seed": "npm run db:generate",
+    "db:seed": "prisma db seed"
   },
   "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
@@ -27,6 +32,7 @@
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
+    "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "ws": "^8.23.4"
