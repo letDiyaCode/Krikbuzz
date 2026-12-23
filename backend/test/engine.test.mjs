@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { generateDelivery } from "../dist/engine/generator.js";
 import {
   completesOver, isInningsComplete, isLegalDelivery, isMatchComplete,
   isValidDelivery, shouldSwapEnds,
@@ -90,4 +91,59 @@ test("only completion of the second innings ends a two-innings contest", () => {
   assert.ok(!isMatchComplete({ number: 1, status: "COMPLETED" }));
   assert.ok(!isMatchComplete({ number: 2, status: "IN_PROGRESS" }));
   assert.ok(isMatchComplete({ number: 2, status: "COMPLETED" }));
+});
+
+const players = Object.freeze({ strikerId: "a", nonStrikerId: "b", bowlerId: "c" });
+
+test("one deterministic draw returns a fresh outcome without scoring or mutating inputs", () => {
+  let calls = 0;
+  const ball = generateDelivery(players, () => { calls++; return 0.4; });
+  assert.equal(calls, 1);
+  assert.deepEqual(ball, { ...dot, batRuns: 1 });
+  assert.deepEqual(generateDelivery(players, () => 0.4), ball);
+  assert.notEqual(generateDelivery(players, () => 0.4), ball);
+});
+
+test("weighted selection covers both ends and switches at the dot-ball boundary", () => {
+  assert.deepEqual(generateDelivery(players, () => 0), dot);
+  assert.equal(generateDelivery(players, () => 0.3).batRuns, 1);
+  assert.equal(generateDelivery(players, () => 1 - Number.EPSILON).dismissal, "HIT_WICKET");
+});
+
+test("all weighted outcomes are valid and cover runs, extras and dismissals", () => {
+  const runs = new Set();
+  const wickets = new Set();
+  const runOuts = new Set();
+  const counts = { normal: 0, extras: 0, wickets: 0 };
+  const extras = new Set();
+  // Sample each weight unit at its midpoint, avoiding statistical test failures.
+  for (let i = 0; i < 10000; i++) {
+    const ball = generateDelivery(players, () => (i + 0.5) / 10000);
+    assert.ok(isValidDelivery(ball));
+    if (ball.dismissal) {
+      counts.wickets++;
+      wickets.add(ball.dismissal);
+      if (ball.dismissal === "RUN_OUT") runOuts.add(ball.dismissedPlayerId);
+    } else if (ball.wides || ball.noBalls || ball.byes || ball.legByes) {
+      counts.extras++;
+      for (const key of ["wides", "noBalls", "byes", "legByes"]) {
+        if (ball[key]) extras.add(key);
+      }
+    } else {
+      counts.normal++;
+      runs.add(ball.batRuns);
+    }
+  }
+  assert.deepEqual(counts, { normal: 8950, extras: 550, wickets: 500 });
+  assert.deepEqual(runs, new Set([0, 1, 2, 3, 4, 6]));
+  assert.deepEqual(extras, new Set(["wides", "noBalls", "byes", "legByes"]));
+  assert.deepEqual(wickets, new Set(["BOWLED", "CAUGHT", "LBW", "RUN_OUT", "STUMPED", "HIT_WICKET"]));
+  assert.deepEqual(runOuts, new Set(["a", "b"]));
+});
+
+test("generator rejects invalid players and random samples", () => {
+  assert.throws(() => generateDelivery({ ...players, bowlerId: "a" }, () => 0), /Invalid players/);
+  for (const value of [-1, 1, NaN, Infinity]) {
+    assert.throws(() => generateDelivery(players, () => value), RangeError);
+  }
 });
