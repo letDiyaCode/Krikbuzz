@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { advanceMatch, startMatch, startNextCycle } from "../dist/engine/state.js";
 import { generateDelivery } from "../dist/engine/generator.js";
 import { formatOvers, runRate, scoreDelivery } from "../dist/engine/scoring.js";
 import {
@@ -239,4 +240,124 @@ test("rejects invalid deliveries, impossible score inputs and unsafe totals", ()
   for (const changes of [{ runs: -1 }, { wickets: 10 }, { legalBalls: 1.2 }, { runs: Number.MAX_SAFE_INTEGER }]) {
     assert.throws(() => scoreDelivery({ ...start, ...changes }, { ...dot, batRuns: 1 }), RangeError);
   }
+});
+
+const fixture = Object.freeze({
+  id: "demo", homeTeamId: "home", awayTeamId: "away", status: "SCHEDULED",
+  oversLimit: 20, currentCycle: 1, currentInnings: 1, lastSeq: 0,
+});
+
+function play(state, changes = {}) {
+  return advanceMatch(state, { ...dot, ...state.players, ...changes });
+}
+
+function dots(state, count) {
+  for (let i = 0; i < count; i++) state = play(state).next;
+  return state;
+}
+
+function chase(firstRuns = 0) {
+  const opening = startMatch({ ...fixture, oversLimit: 1 });
+  return dots(play(opening, { batRuns: firstRuns }).next, 5);
+}
+
+test("opens home innings and rejects premature resets and stale players", () => {
+  const opening = startMatch(fixture);
+  assert.equal(opening.match.status, "LIVE");
+  assert.equal(opening.innings.battingTeamId, "home");
+  assert.equal(opening.target, null);
+  assert.throws(() => startNextCycle(opening));
+  assert.throws(() => play(opening, { bowlerId: "stale" }));
+  assert.throws(() => startMatch({ ...fixture, oversLimit: 0 }));
+  assert.throws(() => startMatch({ ...fixture, awayTeamId: "home" }));
+});
+
+test("illegal attempts extend the over and only the sixth legal ball changes bowler", () => {
+  const state = dots(startMatch(fixture), 5);
+  const wide = play(state, { wides: 1 });
+  const noBall = play(wide.next, { noBalls: 1 });
+  const last = play(noBall.next);
+  assert.equal(noBall.next.players.bowlerId, state.players.bowlerId);
+  assert.equal(last.over, 1);
+  assert.equal(last.deliveryInOver, 8);
+  assert.notEqual(last.next.players.bowlerId, state.players.bowlerId);
+  assert.equal(play(last.next).over, 2);
+  assert.equal(play(last.next).deliveryInOver, 1);
+  assert.equal(state.innings.legalBalls, 5);
+  assert.equal(state.innings.runs, 0);
+});
+
+test("replacement fills the vacant end after last-ball wicket and non-striker run-out", () => {
+  const state = dots(startMatch(fixture), 5);
+  const { next } = play(state, { dismissal: "CAUGHT", dismissedPlayerId: "home:1" });
+  assert.equal(next.players.strikerId, "home:2");
+  assert.equal(next.players.nonStrikerId, "home:3");
+  const runOut = play(next, { dismissal: "RUN_OUT", dismissedPlayerId: "home:3" });
+  assert.equal(runOut.next.players.nonStrikerId, "home:4");
+});
+
+test("120 legal balls close the first innings and start a fresh chase", () => {
+  const before = dots(startMatch(fixture), 119);
+  const last = play(before, { batRuns: 6 });
+  assert.equal(last.completedInnings.runs, 6);
+  assert.equal(last.completedInnings.legalBalls, 120);
+  assert.equal(last.completedInnings.status, "COMPLETED");
+  assert.equal(last.next.target, 7);
+  assert.equal(last.next.match.currentInnings, 2);
+  assert.equal(last.next.innings.battingTeamId, "away");
+  assert.equal(last.next.innings.bowlingTeamId, "home");
+  assert.equal(last.next.innings.legalBalls, 0);
+  assert.equal(last.next.attemptsInOver, 0);
+});
+
+test("all out ends either innings mid-over without a twelfth batter", () => {
+  let state = play(startMatch(fixture), { batRuns: 1 }).next;
+  for (let innings = 1; innings <= 2; innings++) {
+    const batters = new Set();
+    for (let i = 0; i < 10; i++) {
+      const { strikerId, nonStrikerId } = state.players;
+      batters.add(strikerId).add(nonStrikerId);
+      const event = play(state, { dismissal: "BOWLED", dismissedPlayerId: strikerId });
+      state = event.next;
+      if (i === 9) assert.equal(event.completedInnings.wickets, 10);
+    }
+    assert.equal(batters.size, 11);
+  }
+  assert.equal(state.result.winnerTeamId, "home");
+  assert.equal(state.players, null);
+});
+
+test("a winning wide or no-ball stops play immediately", () => {
+  for (const ball of [{ wides: 2 }, { noBalls: 1, batRuns: 4 },
+    { wides: 1, dismissal: "STUMPED", dismissedPlayerId: "away:1" }]) {
+    const event = play(chase(), ball);
+    assert.deepEqual(event.scored.score, { runs: 1, legalBalls: 0, wickets: 0 });
+    assert.equal(event.next.result.winnerTeamId, "away");
+  }
+});
+
+test("chase stops at winning run but credits a full winning boundary", () => {
+  assert.equal(play(chase(), { batRuns: 3 }).next.innings.runs, 1);
+  assert.equal(play(chase(), { batRuns: 6 }).next.innings.runs, 6);
+  assert.equal(play(chase(2), { batRuns: 2 }).next.match.status, "LIVE");
+});
+
+test("over limit can produce a defended win or a tie", () => {
+  assert.equal(dots(chase(4), 6).result.winnerTeamId, "home");
+  assert.deepEqual(dots(chase(), 6).result, { winnerTeamId: null });
+});
+
+test("completed match rejects play and restarts explicitly with the same stream cursor", () => {
+  const end = dots(chase(), 6);
+  assert.equal(end.match.status, "COMPLETED");
+  assert.throws(() => play(end));
+  const fresh = startNextCycle({ ...end, match: { ...end.match, lastSeq: 12 } });
+  assert.equal(fresh.match.id, "demo");
+  assert.equal(fresh.match.lastSeq, 12);
+  assert.equal(fresh.match.currentCycle, 2);
+  assert.equal(fresh.innings.cycle, 2);
+  assert.equal(fresh.innings.number, 1);
+  assert.equal(fresh.result, null);
+  assert.equal(fresh.target, null);
+  assert.equal(end.innings.status, "COMPLETED");
 });
