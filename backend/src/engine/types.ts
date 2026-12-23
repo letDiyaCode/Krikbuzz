@@ -34,3 +34,15 @@ export type InningsState = Readonly<Pick<Innings,
   "id" | "matchId" | "cycle" | "number" | "battingTeamId" | "bowlingTeamId" |
   "runs" | "wickets" | "legalBalls" | "status"
 >>;
+
+export type InningsScore = Pick<InningsState, "runs" | "wickets" | "legalBalls">;
+
+export type ScoredDelivery = Readonly<{
+  delivery: DeliveryResult;
+  extraRuns: number;
+  score: InningsScore;
+  overCompleted: boolean;
+  // A vacant end is filled by the innings manager.
+  nextStrikerId: string | null;
+  nextNonStrikerId: string | null;
+}>;
