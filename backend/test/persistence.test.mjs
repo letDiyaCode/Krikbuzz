@@ -5,6 +5,7 @@ import { test, after } from "node:test";
 if (!process.env.TEST_DATABASE_URL) throw new Error("Set TEST_DATABASE_URL to a migrated test database");
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.NODE_ENV = "test";
+process.env.JWT_SECRET = randomUUID();
 const { getPrisma, disconnectDatabase } = await import("../dist/database/prisma.js");
 const { loadMatchState, persistDelivery } = await import("../dist/engine/persistence.js");
 after(disconnectDatabase);
@@ -83,4 +84,38 @@ test("refuses inconsistent snapshots without appending another ball", async t =>
   await getPrisma().innings.updateMany({ where: { matchId: id }, data: { runs: 99 } });
   await assert.rejects(persistDelivery(id), /snapshot disagrees/);
   assert.equal(await getPrisma().ball.count({ where: { matchId: id } }), 1);
+});
+
+test("simulation endpoint authorizes one committed delivery using the current role", async t => {
+  const { app } = await import("../dist/app.js");
+  const { signToken, signingKey } = await import("../dist/modules/auth/token.js");
+  const id = await fixture(t);
+  const db = getPrisma();
+  const user = await db.user.create({ data: {
+    name: "Test", email: id + "@example.test", passwordHash: "invalid-test-hash",
+  } });
+  t.after(async () => { await db.user.delete({ where: { id: user.id } }); });
+  const token = await signToken(user, signingKey());
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve, reject) => server.once("listening", resolve).once("error", reject));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const post = (matchId, auth, body) => fetch(
+    `http://127.0.0.1:${server.address().port}/api/matches/${matchId}/simulate`, {
+      method: "POST", body,
+      headers: { "Content-Type": "application/json", ...(auth && { Authorization: "Bearer " + token }) },
+    });
+  assert.equal((await post(id, false)).status, 401);
+  assert.equal((await post(id, true)).status, 403);
+  await db.user.update({ where: { id: user.id }, data: { role: "ADMIN" } });
+  assert.equal((await post(randomUUID(), true)).status, 404);
+  assert.equal((await post(id, true, '{"runs":6}')).status, 400);
+  const response = await post(id, true, "{}");
+  assert.equal(response.status, 200);
+  const event = await response.json();
+  assert.equal(event.type, "ball");
+  assert.equal(event.seq, 1);
+  const saved = await db.ball.findMany({ where: { matchId: id } });
+  assert.equal(saved.length, 1);
+  assert.equal(event.scoreAfter.runs, saved[0].totalRuns);
+  assert.equal(event.seq, saved[0].seq);
 });

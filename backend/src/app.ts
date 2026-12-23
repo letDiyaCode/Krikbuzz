@@ -3,6 +3,7 @@ import express from "express";
 import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { authRouter } from "./modules/auth/routes.js";
+import { matchRouter } from "./modules/matches/routes.js";
 
 export const app = express();
 app.disable("x-powered-by");
@@ -12,6 +13,7 @@ app.use(express.json({ limit: "100kb" }));
 
 export const apiRouter = express.Router();
 apiRouter.use("/auth", authRouter);
+apiRouter.use("/matches", matchRouter);
 apiRouter.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });

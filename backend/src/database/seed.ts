@@ -1,3 +1,4 @@
+import { ensureDemoMatch } from "./demo.js";
 import bcrypt from "bcrypt";
 import { env } from "../config/env.js";
 import { disconnectDatabase, getPrisma } from "./prisma.js";
@@ -41,28 +42,7 @@ async function seed() {
       }
     }
 
-    const homeTeamId = "mumbai";
-    const awayTeamId = "delhi";
-    await tx.match.upsert({
-      where: { id: "demo" },
-      update: {},
-      create: {
-        id: "demo",
-        title: "Mumbai vs Delhi",
-        homeTeamId,
-        awayTeamId,
-        status: "LIVE",
-        oversLimit: 20,
-        innings: {
-          create: {
-            number: 1,
-            battingTeamId: homeTeamId,
-            bowlingTeamId: awayTeamId,
-            status: "IN_PROGRESS",
-          },
-        },
-      },
-    });
+    await ensureDemoMatch(tx);
   });
   console.info("Development seed complete. Existing accounts and match state preserved.");
 }
