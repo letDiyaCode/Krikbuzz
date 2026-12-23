@@ -1,15 +1,19 @@
 import { Router } from "express";
 import { z } from "zod";
 import { ApiError } from "../../errors/ApiError.js";
+import { login } from "./login.js";
 import { signup } from "./signup.js";
 
-const signupBody = z.strictObject({
-  name: z.string().trim().min(1).max(100).regex(/^[^\x00-\x1f\x7f]+$/),
+const loginBody = z.strictObject({
   email: z.string().trim().toLowerCase().max(254).pipe(z.email()),
   // Preserve whitespace in the password and reject bcrypt truncation.
   password: z.string().min(8).refine(
     (value) => value.trim() !== "" && Buffer.byteLength(value) <= 72,
   ),
+});
+
+const signupBody = loginBody.extend({
+  name: z.string().trim().min(1).max(100).regex(/^[^\x00-\x1f\x7f]+$/),
 });
 
 export const authRouter = Router();
@@ -27,4 +31,14 @@ authRouter.post("/signup", async (req, res) => {
 
   const result = await signup(input.data);
   res.set("Cache-Control", "no-store").status(201).json(result);
+});
+
+authRouter.post("/login", async (req, res) => {
+  const input = loginBody.safeParse(req.body);
+  if (!input.success) {
+    throw new ApiError(400, "INVALID_LOGIN", "Provide only a valid email and password.");
+  }
+
+  const result = await login(input.data);
+  res.set("Cache-Control", "no-store").status(200).json(result);
 });

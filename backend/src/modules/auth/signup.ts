@@ -1,6 +1,5 @@
 import bcrypt from "bcrypt";
-import { SignJWT } from "jose";
-import { env } from "../../config/env.js";
+import { signingKey, signToken } from "./token.js";
 import { getPrisma } from "../../database/prisma.js";
 import { ApiError } from "../../errors/ApiError.js";
 import { Prisma } from "../../generated/prisma/client.js";
@@ -10,11 +9,7 @@ function duplicateEmail() {
 }
 
 export async function signup(input: { name: string; email: string; password: string }) {
-  const secret = env.jwtSecret;
-  if (!secret || Buffer.byteLength(secret.trim()) < 32) {
-    throw new ApiError(503, "AUTH_UNAVAILABLE", "Registration is temporarily unavailable.");
-  }
-
+  const key = signingKey();
   const db = getPrisma();
   const { name, email, password } = input;
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
@@ -29,13 +24,7 @@ export async function signup(input: { name: string; email: string; password: str
       });
 
       // A signing failure must not leave a registered user without a response.
-      const token = await new SignJWT({ role: user.role })
-        .setProtectedHeader({ alg: "HS256" })
-        .setSubject(user.id)
-        .setIssuedAt()
-        .setExpirationTime("1h")
-        .sign(new TextEncoder().encode(secret));
-
+      const token = await signToken(user, key);
       return { token, user };
     });
   } catch (error) {
