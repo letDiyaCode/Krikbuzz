@@ -17,7 +17,9 @@
     "db:migrate": "prisma migrate deploy",
     "db:status": "prisma migrate status",
     "predb:seed": "npm run db:generate",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "test": "node test/authenticate.test.mjs",
+    "pretest": "npm run build"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
