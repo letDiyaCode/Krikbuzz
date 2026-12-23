@@ -70,3 +70,36 @@ test("propagates storage errors to the centralized handler", async () => {
   const error = new Error("Database unavailable");
   await assert.rejects(run(`Bearer ${token}`, async () => { throw error; }), error);
 });
+
+const { requireRole } = await import("../dist/middleware/requireRole.js");
+
+test("missing authentication cannot be replaced by a submitted role", () => {
+  const req = { body: { role: "ADMIN" }, headers: { "x-role": "ADMIN" } };
+  const res = { set: (key, value) => assert.deepEqual([key, value], ["WWW-Authenticate", "Bearer"]) };
+  assert.throws(() => requireRole("ADMIN")(req, res, assert.fail), unauthorized);
+});
+
+for (const [role, allowed] of [
+  ["FAN", ["FAN"]],
+  ["ADMIN", ["FAN"]],
+  ["ADMIN", ["ADMIN"]],
+  ["FAN", ["FAN", "ADMIN"]],
+]) {
+  test(`${role} can access operations allowing ${allowed.join(" or ")}`, async () => {
+    const auth = await run(`Bearer ${token}`, async (id) => ({ id, role }));
+    let calls = 0;
+    requireRole(...allowed)({ auth }, {}, () => calls++);
+    assert.equal(calls, 1);
+  });
+}
+
+for (const tokenRole of ["FAN", "ADMIN"]) {
+  test(`current FAN cannot run admin operation with a ${tokenRole} token`, async () => {
+    const jwt = await signToken({ id: account.id, role: tokenRole }, signingKey());
+    const auth = await run(`Bearer ${jwt}`, async (id) => ({ id, role: "FAN" }));
+    const req = { auth, body: { role: "ADMIN" }, headers: { "x-role": "ADMIN" } };
+    assert.throws(() => requireRole("ADMIN")(req, {}, assert.fail), {
+      status: 403, code: "FORBIDDEN",
+    });
+  });
+}
