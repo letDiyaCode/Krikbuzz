@@ -18,7 +18,7 @@
     "db:status": "prisma migrate status",
     "predb:seed": "npm run db:generate",
     "db:seed": "prisma db seed",
-    "test": "node test/authenticate.test.mjs",
+    "test": "node test/authenticate.test.mjs && node test/engine.test.mjs",
     "pretest": "npm run build"
   },
   "devDependencies": {
