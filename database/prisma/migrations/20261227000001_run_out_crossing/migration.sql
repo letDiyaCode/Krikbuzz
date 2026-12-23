@@ -1,0 +1,1 @@
+ALTER TABLE "Ball" ADD COLUMN "crossedOnRunOut" BOOLEAN NOT NULL DEFAULT false;

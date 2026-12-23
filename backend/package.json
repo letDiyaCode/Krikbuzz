@@ -19,7 +19,8 @@
     "predb:seed": "npm run db:generate",
     "db:seed": "prisma db seed",
     "test": "node test/authenticate.test.mjs && node test/engine.test.mjs",
-    "pretest": "npm run build"
+    "pretest": "npm run build",
+    "test:db": "npm run build && node test/persistence.test.mjs"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",

@@ -121,6 +121,7 @@ model Ball {
   /// Null means no wicket. A run-out can dismiss the non-striker.
   dismissal         DismissalType?
   dismissedPlayerId String?
+  crossedOnRunOut   Boolean        @default(false)
   createdAt         DateTime       @default(now()) @db.Timestamptz(3)
   commentary        Commentary?
 
