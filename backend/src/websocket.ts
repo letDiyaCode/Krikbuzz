@@ -1,9 +1,14 @@
 import type { IncomingMessage, Server } from "node:http";
-import { WebSocketServer } from "ws";
+import { ConnectionManager } from "./realtime/connectionManager.js";
 import { env } from "./config/env.js";
 
-export function attachWebSocketServer(server: Server) {
-  const sockets = new WebSocketServer({
+const attached = Symbol("websocket");
+type SocketHost = Server & { [attached]?: ConnectionManager };
+
+export function attachWebSocketServer(server: SocketHost) {
+  if (server[attached]) return server[attached];
+
+  const sockets = new ConnectionManager({
     server,
     path: "/ws",
     maxPayload: 64 * 1024,
@@ -14,15 +19,7 @@ export function attachWebSocketServer(server: Server) {
     },
   });
 
-  sockets.on("connection", (client) => {
-    console.info("WebSocket connected");
-    client.on("error", (error) => {
-      console.error("WebSocket connection error:", error.message);
-    });
-    client.once("close", (code) => {
-      console.info("WebSocket disconnected:", code);
-    });
-  });
-
+  server[attached] = sockets;
+  sockets.once("close", () => { delete server[attached]; });
   return sockets;
 }

@@ -21,16 +21,8 @@ function shutdown() {
       console.error("Database shutdown failed");
       process.exitCode = 1;
     });
-  sockets.close();
-  for (const client of sockets.clients) {
-    client.close(1012, "Service restart");
-  }
-
-  // Allow active requests and WebSocket close handshakes time to finish.
-  setTimeout(() => {
-    server.closeAllConnections();
-    for (const client of sockets.clients) client.terminate();
-  }, 5000).unref();
+  sockets.shutdown();
+  setTimeout(() => server.closeAllConnections(), 5000).unref();
 }
 
 // ws forwards errors from the attached HTTP server, including listen failures.
