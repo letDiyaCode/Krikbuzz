@@ -205,6 +205,18 @@ sequenceDiagram
 5. Offer the next unstarted over while the current over is in progress. Before any attempt in an innings, offer over one. Serialize prediction acceptance on the same match lock, recheck cycle, innings, target and absence of a delivery for that over. Even an opening wide locks the over. A unique constraint rejects concurrent duplicates.
 6. On completion sum all over runs including extras. For ordered buckets 0–5, 6–10 and 11+, award 10 for an exact match, 3 for distance one and 0 for distance two. Settle pending rows only, in the delivery transaction. Proposed policy voids unfinished and unplayed overs. Notify clients to refresh standings after commit.
 
+### Prediction bucket rules
+
+Use the exact bucket strings below. Reject whitespace, alternate spellings and Prisma enum names. Classify a nonnegative safe integer representing the sum of `Ball.totalRuns` across every attempt, including wides and no-balls. For example, nine bat runs, one wide and one leg-bye total 11, so the actual bucket is `11+`.
+
+| Prediction | Actual 0–5 runs | Actual 6–10 runs | Actual 11 or more |
+| --- | ---: | ---: | ---: |
+| `0-5` | 10 | 3 | 0 |
+| `6-10` | 3 | 10 | 3 |
+| `11+` | 0 | 3 | 10 |
+
+Five and ten are inclusive upper bounds. Six and eleven start the next bucket. Exact matches earn 10 points, adjacent buckets earn 3 and opposite extremes earn 0.
+
 ## Replay and live handoff
 
 ```mermaid
