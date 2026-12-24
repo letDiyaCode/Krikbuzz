@@ -1,3 +1,4 @@
+import { publishBall, toBallEvent } from "./ballEvents.js";
 import { getPrisma } from "../database/prisma.js";
 import type { Ball, Prisma } from "../generated/prisma/client.js";
 import { generateDelivery } from "./generator.js";
@@ -73,7 +74,26 @@ export function loadMatchState(matchId: string): Promise<GameState> {
     { isolationLevel: "RepeatableRead" });
 }
 
-export function persistDelivery(
+// The database lock orders commits. Queue through publication as well, since
+// different database connections can acknowledge those commits out of order.
+const pending = new Map<string, Promise<void>>();
+
+export async function persistDelivery(matchId: string, source?: DeliverySource) {
+  const write = (pending.get(matchId) ?? Promise.resolve()).then(async () => {
+    const result = await commitDelivery(matchId, source);
+    publishBall(toBallEvent(result));
+    return result;
+  });
+  const done = write.then(() => {}, () => {});
+  pending.set(matchId, done);
+  try {
+    return await write;
+  } finally {
+    if (pending.get(matchId) === done) pending.delete(matchId);
+  }
+}
+
+function commitDelivery(
   matchId: string,
   source: DeliverySource = players => ({ outcome: generateDelivery(players) }),
 ) {

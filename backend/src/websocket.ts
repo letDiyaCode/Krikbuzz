@@ -1,6 +1,9 @@
 import type { IncomingMessage, Server } from "node:http";
-import { ConnectionManager } from "./realtime/connectionManager.js";
+import type { VerifyClientCallbackAsync } from "ws";
 import { env } from "./config/env.js";
+import { getPrisma } from "./database/prisma.js";
+import { onBallCommitted } from "./engine/ballEvents.js";
+import { ConnectionManager } from "./realtime/connectionManager.js";
 
 const attached = Symbol("websocket");
 type SocketHost = Server & { [attached]?: ConnectionManager };
@@ -8,18 +11,40 @@ type SocketHost = Server & { [attached]?: ConnectionManager };
 export function attachWebSocketServer(server: SocketHost) {
   if (server[attached]) return server[attached];
 
+  const verified = new WeakMap<IncomingMessage, string>();
+  const verifyClient: VerifyClientCallbackAsync = ({ req }, done) => {
+    const origin = req.headers.origin;
+    if (origin !== undefined && origin !== env.frontendOrigin) return done(false, 401);
+
+    const params = new URL(req.url ?? "/", "http://localhost").searchParams;
+    const ids = params.getAll("matchId");
+    if (ids.length !== 1 || !/^[A-Za-z0-9_-]{1,128}$/.test(ids[0])) return done(false, 400);
+    const id = ids[0];
+
+    const lookup = async () => getPrisma().match.findUnique({ where: { id }, select: { id: true } });
+    void lookup().then(match => {
+      if (!match) return done(false, 404);
+      verified.set(req, match.id);
+      done(true);
+    }, () => done(false, 503));
+  };
+
   const sockets = new ConnectionManager({
     server,
     path: "/ws",
     maxPayload: 64 * 1024,
-    // Browser CORS middleware does not cover WebSocket upgrades.
-    verifyClient: ({ req }: { req: IncomingMessage }) => {
-      const origin = req.headers.origin;
-      return origin === undefined || origin === env.frontendOrigin;
-    },
+    verifyClient,
   });
-
   server[attached] = sockets;
-  sockets.once("close", () => { delete server[attached]; });
+  sockets.on("connection", (client, req) => {
+    const matchId = verified.get(req);
+    if (!matchId) return client.terminate();
+    sockets.subscribe(client, matchId);
+  });
+  const unsubscribe = onBallCommitted(event => sockets.broadcast(event));
+  sockets.once("close", () => {
+    unsubscribe();
+    delete server[attached];
+  });
   return sockets;
 }

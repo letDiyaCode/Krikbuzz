@@ -1,3 +1,4 @@
+import type { BallEvent } from "../engine/ballEvents.js";
 import { randomUUID } from "node:crypto";
 import { WebSocket, WebSocketServer, type ServerOptions } from "ws";
 
@@ -6,10 +7,10 @@ class ManagedClient extends WebSocket {
   awaitingPong = false;
 }
 
-// ws owns the clients set and removes each socket on close. Keep lifecycle
-// state on that same socket so there is no second registry to synchronize.
+// ws owns the active connection set. The match index only routes live events.
 export class ConnectionManager extends WebSocketServer<typeof ManagedClient> {
   private readonly heartbeat: NodeJS.Timeout;
+  private readonly subscribers = new Map<string, Set<ManagedClient>>();
   private stopping = false;
 
   constructor(options: ServerOptions) {
@@ -40,6 +41,36 @@ export class ConnectionManager extends WebSocketServer<typeof ManagedClient> {
       }
     }, 30_000).unref();
     this.once("close", () => clearInterval(this.heartbeat));
+  }
+
+  subscribe(client: ManagedClient, matchId: string) {
+    const group = this.subscribers.get(matchId) ?? new Set<ManagedClient>();
+    this.subscribers.set(matchId, group);
+    group.add(client);
+    client.once("close", () => {
+      group.delete(client);
+      if (!group.size) this.subscribers.delete(matchId);
+    });
+  }
+
+  broadcast(event: BallEvent) {
+    const group = this.subscribers.get(event.matchId);
+    if (!group || this.stopping) return;
+    const message = JSON.stringify(event);
+    for (const client of group) {
+      if (client.readyState !== WebSocket.OPEN) continue;
+      if (client.bufferedAmount > 1024 * 1024) {
+        client.close(1013, "Slow connection");
+        continue;
+      }
+      try {
+        client.send(message, error => {
+          if (error) client.terminate();
+        });
+      } catch {
+        client.terminate();
+      }
+    }
   }
 
   shutdown() {
