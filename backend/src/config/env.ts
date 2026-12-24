@@ -27,6 +27,8 @@ if (!url || !["http:", "https:"].includes(url.protocol) ||
 }
 
 export const env = {
+  geminiKey: process.env.GEMINI_API_KEY?.trim(),
+  geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite",
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: process.env.JWT_SECRET,
   nodeEnv,

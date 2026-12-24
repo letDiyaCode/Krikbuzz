@@ -117,6 +117,7 @@ function commitDelivery(
         crossedOnRunOut: delivery.dismissal === "RUN_OUT" && crossedOnRunOut,
       },
     });
+    await tx.commentary.create({ data: { ballId: ball.id } });
     // Settle against the innings that received this ball, even when a chase opens.
     if (event.scored.overCompleted || event.completedInnings) {
       await settlePredictions(tx, ball, event.scored.overCompleted, !!event.completedInnings);

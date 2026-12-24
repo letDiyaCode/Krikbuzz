@@ -1,3 +1,4 @@
+import { onCommentarySaved } from "./modules/ai/commentary.js";
 import { onChatCommitted } from "./modules/chat/service.js";
 import type { IncomingMessage, Server } from "node:http";
 import type { VerifyClientCallbackAsync } from "ws";
@@ -51,11 +52,13 @@ export function attachWebSocketServer(server: SocketHost) {
     const { matchId, since } = subscription;
     sockets.subscribe(client, matchId, since);
   });
+  const unsubscribeCommentary = onCommentarySaved(event => sockets.broadcast(event));
   const unsubscribeChat = onChatCommitted(event => sockets.broadcast(event));
   const unsubscribeBalls = onBallCommitted(event => sockets.broadcast(event));
   sockets.once("close", () => {
     unsubscribeBalls();
     unsubscribeChat();
+    unsubscribeCommentary();
     delete server[attached];
   });
   return sockets;

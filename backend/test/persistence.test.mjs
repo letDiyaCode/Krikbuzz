@@ -21,6 +21,7 @@ async function fixture(t) {
   } });
   t.after(async () => {
     const db = getPrisma();
+    await db.commentary.deleteMany({ where: { ball: { matchId: id } } });
     await db.ball.deleteMany({ where: { matchId: id } });
     await db.innings.deleteMany({ where: { matchId: id } });
     await db.match.delete({ where: { id } });

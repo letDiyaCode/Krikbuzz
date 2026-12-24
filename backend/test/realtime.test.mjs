@@ -46,6 +46,7 @@ async function setup(t) {
     assert.equal(hub.clients.size, 0);
     const matchId = { in: ids };
     await db.chatMessage.deleteMany({ where: { matchId } });
+    await db.commentary.deleteMany({ where: { ball: { matchId } } });
     await db.ball.deleteMany({ where: { matchId } });
     await db.innings.deleteMany({ where: { matchId } });
     await db.match.deleteMany({ where: { id: matchId } });

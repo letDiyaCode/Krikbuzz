@@ -1,3 +1,4 @@
+import type { CommentaryEvent } from "../modules/ai/commentary.js";
 import type { ChatEvent } from "../modules/chat/service.js";
 import { WebSocket } from "ws";
 import { getPrisma } from "../database/prisma.js";
@@ -9,7 +10,7 @@ const MAX_PENDING = 1024;
 // One writer per connection. A live notification can arrive at any await point.
 export class BallStream {
   private readonly pending = new Map<number, BallEvent>();
-  private readonly chat: ChatEvent[] = [];
+  private readonly auxiliary: (ChatEvent | CommentaryEvent)[] = [];
   private draining = true;
   private stopped = false;
 
@@ -34,23 +35,23 @@ export class BallStream {
     }
   }
 
-  enqueue(event: BallEvent | ChatEvent) {
+  enqueue(event: BallEvent | ChatEvent | CommentaryEvent) {
     if (this.stopped || event.matchId !== this.matchId) return;
     if (event.type === "ball" && (event.seq <= this.cursor || this.pending.has(event.seq))) return;
-    if (this.pending.size + this.chat.length >= MAX_PENDING || this.socket.bufferedAmount > 1024 * 1024) {
+    if (this.pending.size + this.auxiliary.length >= MAX_PENDING || this.socket.bufferedAmount > 1024 * 1024) {
       this.fail(1013);
       return;
     }
-    if (event.type === "chat") this.chat.push(event);
+    if (event.type !== "ball") this.auxiliary.push(event);
     else this.pending.set(event.seq, event);
     if (!this.draining) void this.drain().catch(() => this.fail());
   }
 
   private async drain() {
     this.draining = true;
-    while (!this.stopped && (this.pending.size || this.chat.length)) {
+    while (!this.stopped && (this.pending.size || this.auxiliary.length)) {
       // Share the socket writer without letting a busy chat starve deliveries.
-      const message = this.chat.shift();
+      const message = this.auxiliary.shift();
       if (message) await this.send(message);
       if (this.stopped || !this.pending.size) continue;
       const next = this.pending.get(this.cursor + 1);
@@ -74,14 +75,14 @@ export class BallStream {
     if (this.cursor !== lastSeq) throw new Error("Incomplete delivery history");
   }
 
-  private async send(event: BallEvent | ChatEvent) {
+  private async send(event: BallEvent | ChatEvent | CommentaryEvent) {
     if ((event.type === "ball" && event.seq !== this.cursor + 1) || this.socket.readyState !== WebSocket.OPEN) {
       throw new Error("Cannot continue ordered delivery");
     }
     await new Promise<void>((resolve, reject) => {
       this.socket.send(JSON.stringify(event), error => error ? reject(error) : resolve());
     });
-    if (event.type === "chat") return;
+    if (event.type !== "ball") return;
     this.cursor = event.seq;
     this.pending.delete(event.seq);
   }
@@ -89,7 +90,7 @@ export class BallStream {
   stop() {
     this.stopped = true;
     this.pending.clear();
-    this.chat.length = 0;
+    this.auxiliary.length = 0;
   }
 
   private fail(code = 1011) {

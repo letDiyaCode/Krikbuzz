@@ -1,3 +1,6 @@
+import { readBallHistory } from "../../engine/history.js";
+import { getPrisma } from "../../database/prisma.js";
+import { answerQuestion } from "../ai/questions.js";
 import { Router } from "express";
 import { z } from "zod";
 import { persistDelivery } from "../../engine/persistence.js";
@@ -40,4 +43,31 @@ matchRouter.get("/:id/leaderboard", async (req, res) => {
   }
   const leaderboard = await getLeaderboard(req.params.id);
   res.set("Cache-Control", "no-store").json({ leaderboard });
+});
+
+const askBody = z.strictObject({ question: z.string().trim().min(1).max(500) });
+
+matchRouter.post("/:id/ask", authenticate, requireRole("FAN"), async (req, res) => {
+  const id = req.params.id;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+    throw new ApiError(400, "INVALID_MATCH_ID", "Invalid match identifier.");
+  }
+  const body = askBody.safeParse(req.body);
+  if (!body.success) throw new ApiError(400, "INVALID_QUESTION", "Provide a question of 1–500 characters.");
+  res.json({ answer: await answerQuestion(id, body.data.question) });
+});
+
+matchRouter.get("/:id/balls/:seq", async (req, res) => {
+  const { id, seq } = req.params;
+  const number = Number(seq);
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id) || !/^[1-9]\d*$/.test(seq) || !Number.isSafeInteger(number)) {
+    throw new ApiError(400, "INVALID_BALL", "Provide a match ID and a positive ball sequence.");
+  }
+  const ball = await getPrisma().ball.findUnique({
+    where: { matchId_seq: { matchId: id, seq: number } }, select: { id: true },
+  });
+  if (!ball) throw new ApiError(404, "BALL_NOT_FOUND", "Ball not found.");
+  for await (const event of readBallHistory(id, number - 1, number)) {
+    res.set("Cache-Control", "no-store").json(event);
+  }
 });

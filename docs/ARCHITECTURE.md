@@ -240,6 +240,13 @@ Bound socket buffered bytes and replay memory. Disconnect slow consumers for cur
 
 ## Chat and AI flows
 
+Configure `GEMINI_API_KEY` only on the backend. Set `GEMINI_MODEL` to override the default `gemini-3.1-flash-lite`. Restart after changing configuration. The REST client limits concurrency to eight calls and times out requests after eight seconds.
+
+Every new delivery creates a commentary job in its transaction. The worker processes up to three due jobs per batch with 30-second leases. A failed request retries after five seconds with exponential backoff capped at one hour. Without credentials jobs stay pending and the worker remains paused. Deliveries from before job creation was introduced have no automatic backfill.
+
+Ask the Match parses supported English questions locally. PostgreSQL supplies facts from a repeatable-read transaction. Gemini selects among verified sentences and the server returns the first sentence if the service is unavailable or the choice is invalid. Raw questions stay on the backend. Moderation sends message text to Gemini and requires explicit approval before storage.
+
+
 ```mermaid
 flowchart TD
   C[Chat request] --> L[Authenticate, validate and rate limit]

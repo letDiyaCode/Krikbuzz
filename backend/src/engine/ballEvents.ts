@@ -24,7 +24,7 @@ export function formatBallEvent(
     over: ball.over,
     delivery: { ...ball, bowlerRuns },
     scoreAfter: { ...score, runRate: runRate(score) },
-    commentary: null,
+    commentary: null as string | null,
     createdAt: ball.createdAt,
   };
 }

@@ -1,3 +1,4 @@
+import type { CommentaryEvent } from "../modules/ai/commentary.js";
 import type { ChatEvent } from "../modules/chat/service.js";
 import { BallStream } from "./ballStream.js";
 import type { BallEvent } from "../engine/ballEvents.js";
@@ -58,7 +59,7 @@ export class ConnectionManager extends WebSocketServer<typeof ManagedClient> {
     void stream.start();
   }
 
-  broadcast(event: BallEvent | ChatEvent) {
+  broadcast(event: BallEvent | ChatEvent | CommentaryEvent) {
     const group = this.subscribers.get(event.matchId);
     if (!group || this.stopping) return;
     for (const stream of group) stream.enqueue(event);

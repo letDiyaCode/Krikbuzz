@@ -34,6 +34,7 @@ async function fixture(t, oversLimit = 2) {
   } });
   t.after(() => db.$transaction([
     db.prediction.deleteMany({ where: { matchId } }),
+    db.commentary.deleteMany({ where: { ball: { matchId } } }),
     db.ball.deleteMany({ where: { matchId } }),
     db.innings.deleteMany({ where: { matchId } }),
     db.match.delete({ where: { id: matchId } }),

@@ -25,10 +25,10 @@ export async function* readBallHistory(matchId: string, since: number, lastSeq: 
       where: { matchId, seq: { gt: cursor, lte: lastSeq } },
       orderBy: { seq: "asc" },
       take: PAGE_SIZE,
-      include: { innings: { select: { number: true, cycle: true } } },
+      include: { commentary: { select: { text: true } }, innings: { select: { number: true, cycle: true } } },
     });
     if (!page.length) throw new Error("Incomplete delivery history");
-    for (const { innings, ...ball } of page) {
+    for (const { innings, commentary, ...ball } of page) {
       if (ball.seq !== cursor + 1) throw new Error("Gap in delivery history");
       cursor = ball.seq;
       if (inningsId !== ball.inningsId) {
@@ -39,7 +39,8 @@ export async function* readBallHistory(matchId: string, since: number, lastSeq: 
       score.wickets += Number(ball.dismissal !== null);
       score.legalBalls += Number(ball.legal);
       if (cursor > since) {
-        yield formatBallEvent(ball, innings, score, ball.totalRuns - ball.byes - ball.legByes);
+        yield { ...formatBallEvent(ball, innings, score, ball.totalRuns - ball.byes - ball.legByes),
+          commentary: commentary?.text ?? null };
       }
     }
   }

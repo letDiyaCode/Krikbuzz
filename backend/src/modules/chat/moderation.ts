@@ -1,3 +1,4 @@
+import { choose } from "../ai/gemini.js";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../errors/ApiError.js";
 
@@ -10,7 +11,14 @@ const localModerator: ChatModerator = async message => {
     ? "rejected" : "approved";
 };
 
-const configuredModerator = env.nodeEnv === "production" ? undefined : localModerator;
+const geminiModerator: ChatModerator = message => choose(
+  "Moderate cricket fan chat in any language. Reject abuse, harassment, slurs, threats and disguised abuse. Approve respectful banter.",
+  { message }, ["approved", "rejected"] as const,
+);
+
+const configuredModerator = env.nodeEnv === "test" ? localModerator
+  : env.geminiKey ? geminiModerator
+  : env.nodeEnv === "development" ? localModerator : undefined;
 
 export async function requireApproval(message: string, moderate: ChatModerator | undefined = configuredModerator) {
   let verdict;

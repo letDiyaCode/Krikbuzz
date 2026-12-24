@@ -54,14 +54,19 @@ The sixth legal delivery settles the over in the same transaction as the ball. T
 
 POST `/api/matches/:id/chat` accepts only `{"message":"Great shot!"}` from an authenticated fan or admin. The server trims the message and accepts 1–500 Unicode code points. Invalid input returns 400. A successful write returns 201 with the saved chat event, including the authenticated sender’s ID and display name.
 
-Each user has five attempts per rolling ten seconds across all matches. Moderation rejections count toward the limit. A 429 response includes `Retry-After` in seconds. Rejected messages return 422 and are never stored. Development and test use a limited English word filter. Production submissions return 503 until a moderation provider is connected. Storage failures also return 503.
+Each user has five attempts per rolling ten seconds across all matches. Moderation rejections count toward the limit. A 429 response includes `Retry-After` in seconds. Rejected messages return 422 and are never stored. Gemini moderates configured development and production submissions. Tests and unconfigured development use a limited English word filter. Missing production credentials, provider failures and invalid moderation responses return 503 without saving the message. Storage failures also return 503.
 
 GET `/api/matches/:id/chat` is public and returns `{"messages":[]}` with up to 50 recent approved chat events, oldest first. Both routes return 404 for an unknown match.
+
+### Ask the Match
+
+POST `/api/matches/:id/ask` accepts a fan or admin bearer token and only `{"question":"Who is the top scorer?"}`. Questions must contain 1–500 characters after trimming. The answer uses the current cycle and defaults to the current innings. Append “in the first innings” or “in the second innings” to select one.
+
+Supported questions include “What is the score?”, “How many wickets have fallen?”, “What is the current run rate?” and “How many runs has a:1 scored?”. Use the exact striker ID from the delivery. All tied leaders are included. Unknown players, unavailable statistics and unsupported questions return 200 with `{"answer":"That information is unavailable for this match."}`. Missing matches return 404.
 
 ### Proposed supporting reads
 
 - GET `/api/matches/:id` returns a consistent snapshot containing match, recent balls, current players, teams, next prediction target and last committed seq. Query the snapshot in one consistent read, then subscribe from that seq. Use null for a closed prediction target.
-- GET `/api/matches/:id/balls/:seq` returns one ball including its latest commentary. Refresh unresolved lines after reconnect or a missed commentary notification.
 
 ### Proposed errors
 
@@ -123,11 +128,15 @@ The existing read-only match socket broadcasts the saved POST response to all co
 
 On connection or reconnect, subscribe first and then fetch the latest chat history over HTTP. Merge by message ID to handle overlapping history, live events and POST responses. The socket replays only balls.
 
-### Proposed auxiliary events
+### Live commentary
+
+GET `/api/matches/:id/balls/:seq` returns the ball event with the latest saved commentary, or 404 for an unknown delivery. A live ball initially carries null commentary. Merge the asynchronous update by matchId and ballSeq without advancing the cursor. Replay includes saved text. Refresh unresolved deliveries through HTTP after reconnect.
 
 ```json
 {"type":"commentary","matchId":"demo","ballSeq":88,"text":"Four runs off the bat!"}
 ```
+
+### Proposed auxiliary events
 
 ```json
 {"type":"leaderboard.updated","matchId":"demo","cycleId":"c1","innings":1,"over":14}
