@@ -38,6 +38,12 @@ Public reads include matches, balls, standings, chat history and the read-only s
 | Ask | 200, including `{"answer":"That information is unavailable for this match."}` when facts are missing. Default to the active cycle and current innings unless specified. |
 | Simulate | Accept an empty body or `{}`. Advance one generated delivery under the same lock as the scheduler. Return 200 with the committed ball event. |
 
+### Prediction submission
+
+Send a bearer token for a fan or admin. The server uses the authenticated account. Requests accept only `innings`, `over`, `bucket` and an optional `cycleId` such as `c1`. Both numbers are one-based integers. The first available target is over 1 of the active innings. Once an over starts, only the following over is available, up to the configured limit. An opening wide or no-ball immediately closes the current over.
+
+Successful submissions return 201 with the pending prediction shown above. Invalid inputs return 400, missing or invalid credentials return 401, and unknown matches return 404. A 409 response distinguishes `OVER_LOCKED`, `TARGET_UNAVAILABLE`, `STALE_CYCLE` and `DUPLICATE_PREDICTION`. Include the cycle ID to prevent delayed requests from landing in a new contest.
+
 ### Proposed supporting reads
 
 - GET `/api/matches/:id` returns a consistent snapshot containing match, recent balls, current players, teams, next prediction target and last committed seq. Query the snapshot in one consistent read, then subscribe from that seq. Use null for a closed prediction target.

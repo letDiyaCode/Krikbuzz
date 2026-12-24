@@ -6,6 +6,7 @@ import { ApiError } from "../../errors/ApiError.js";
 import { Prisma } from "../../generated/prisma/client.js";
 import { authenticate } from "../../middleware/authenticate.js";
 import { requireRole } from "../../middleware/requireRole.js";
+import { submitPrediction } from "../predictions/submission.js";
 
 export const matchRouter = Router();
 
@@ -22,4 +23,12 @@ matchRouter.post("/:id/simulate", authenticate, requireRole("ADMIN"), async (req
     }
     throw error;
   }
+});
+
+matchRouter.post("/:id/predictions", authenticate, requireRole("FAN"), async (req, res) => {
+  if (typeof req.params.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(req.params.id)) {
+    throw new ApiError(400, "INVALID_MATCH_ID", "Invalid match identifier.");
+  }
+  const prediction = await submitPrediction(req.params.id, req.auth!.userId, req.body);
+  res.status(201).json({ prediction });
 });
