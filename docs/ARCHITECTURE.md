@@ -255,6 +255,8 @@ flowchart TD
   G --> V[Validate references and render verified answer]
 ```
 
+- Trim surrounding whitespace and reject empty or non-string messages. Allow up to 500 Unicode code points after trimming. Reject longer messages without truncation.
+- The in-memory limiter shares each user’s allowance across matches. On each attempt it removes users whose last accepted attempt was at least ten seconds ago. At 50,000 active users it rejects new users with 503 until space opens, preserving existing quotas.
 - Count chat attempts in a sliding ten-second window per authenticated user before moderation. Allow five, then return 429. A single-process limiter resets on restart. Use shared storage if durable enforcement or multiple replicas are required. Never store or emit unapproved message text.
 - Claim commentary jobs with expiring leases, limit concurrent requests, time out failures and reschedule with backoff. Keep failed work recoverable and alert on queue age. One line per delivery uses only that delivery. At a two-second cadence budget for 43,200 lines per day plus chat and questions. Verify Gemini capacity before deployment.
 - Support allowlisted queries for top scorers, individual totals, wickets and run rate. Treat questions as untrusted input. Never execute generated SQL. Restrict output to approved templates and verified fact references, including player identity, innings and units. Reject unsupported claims and use a deterministic verified sentence if generation fails. Explicitly report unavailable facts.
