@@ -5,6 +5,10 @@ import { choose } from "./gemini.js";
 
 const unavailable = "That information is unavailable for this match.";
 
+function runTotal(value: number) {
+  return `${value} ${value === 1 ? "run" : "runs"}`;
+}
+
 function parseQuestion(question: string) {
   const text = question.toLowerCase().replace(/\s+/g, " ").replace(/[?.!]$/, "").trim();
   const scope = text.match(/ in (?:the )?(first|1st|second|2nd|current) innings$/);
@@ -41,8 +45,8 @@ export async function answerQuestion(matchId: string, question: string) {
     const { runs, wickets, legalBalls } = innings;
     const label = `Innings ${number}`;
     switch (intent.stat) {
-      case "score": return [`${label}: ${runs}/${wickets}.`, `${label}: ${runs} runs for ${wickets} wickets.`];
-      case "wickets": return [`${label}: ${wickets} wickets down.`, `${label}: wickets lost so far — ${wickets}.`];
+      case "score": return [`${label}: ${runs}/${wickets}.`, `${label}: ${runTotal(runs)} for ${wickets} ${wickets === 1 ? "wicket" : "wickets"}.`];
+      case "wickets": return [`${label}: ${wickets} ${wickets === 1 ? "wicket" : "wickets"} down.`, `${label}: wickets lost so far — ${wickets}.`];
       case "rate": {
         if (!legalBalls) return;
         const rate = runRate(innings).toFixed(2);
@@ -56,13 +60,14 @@ export async function answerQuestion(matchId: string, question: string) {
     if (!totals.length) return;
     if (intent.stat === "batter") {
       const row = totals.find(t => t.strikerId.toLowerCase() === intent.player);
-      if (!row) return;
-      return [`${label}: ${row.strikerId} scored ${row._sum.batRuns} runs.`,
-        `${label}: ${row._sum.batRuns} runs for ${row.strikerId}.`];
+      if (row?._sum.batRuns == null) return;
+      return [`${label}: ${row.strikerId} scored ${runTotal(row._sum.batRuns)}.`,
+        `${label}: ${runTotal(row._sum.batRuns)} for ${row.strikerId}.`];
     }
     const best = totals[0]._sum.batRuns;
+    if (best === null) return;
     const names = totals.filter(t => t._sum.batRuns === best).map(t => t.strikerId).join(", ");
-    return [`${label}: top score of ${best} runs by ${names}.`, `${label}: ${names} — highest score, ${best} runs.`];
+    return [`${label}: top score of ${runTotal(best)} by ${names}.`, `${label}: ${names} — highest score, ${runTotal(best)}.`];
   }, { isolationLevel: "RepeatableRead" });
 
   if (!facts) return unavailable;

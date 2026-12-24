@@ -280,6 +280,10 @@ flowchart TD
 | AI and chat | Simulate quota errors, timeouts, abusive input, sixth attempt, missing statistics and invented facts. Check persistence and broadcast behavior. |
 | UI | Test mobile widths, keyboard and screen-reader navigation, slow network, empty history, reconnect and error recovery. |
 
+### Running AI and chat integration tests
+
+From `backend`, set `TEST_DATABASE_URL` to a migrated PostgreSQL test database and run `npm run test:ai`. The suite uses local HTTP and WebSocket listeners, temporary match fixtures and a fake Gemini key. It intercepts outbound Gemini calls to simulate approvals, provider failures, invalid output and delayed responses. It does not verify live model quality or credentials.
+
 ## Open decisions
 
 - Confirm format and cycle policy. Proposed T20 cycles retain the demo sequence and chat, reset cycle standings and void incomplete overs. Confirm first-over prediction windows during continuous rollover.

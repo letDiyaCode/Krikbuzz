@@ -37,12 +37,13 @@ async function commentary(ball: Ball) {
 }
 
 // availableAt is the retry deadline or lease expiry. attempts fences stale workers.
-export async function processCommentary() {
+export async function processCommentary(matchId?: string) {
   const db = getPrisma();
   const now = new Date();
   const due = { status: { not: "COMPLETED" as const }, availableAt: { lte: now } };
   const jobs = await db.commentary.findMany({
-    where: due, orderBy: [{ availableAt: "asc" }, { id: "asc" }], take: 3, include: { ball: true },
+    where: matchId ? { ...due, ball: { matchId } } : due,
+    orderBy: [{ availableAt: "asc" }, { id: "asc" }], take: 3, include: { ball: true },
   });
   const results = await Promise.allSettled(jobs.map(async ({ id, attempts, ball }) => {
     const claim = await db.commentary.updateMany({
