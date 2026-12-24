@@ -138,3 +138,60 @@ test("history resumes mid-innings and reproduces committed events across cycles"
   }
   assert.deepEqual(await Array.fromAsync(readBallHistory(id, 2, 5)), events.slice(2, 5));
 });
+
+test("replay and live writes share one ordered cursor across both handoff windows",
+  { timeout: 10000 }, async t => {
+    const { BallStream } = await import("../dist/realtime/ballStream.js");
+    const { toBallEvent } = await import("../dist/engine/ballEvents.js");
+    const id = await fixture(t);
+    const commit = async () => toBallEvent(await persistDelivery(id, delivery()));
+    await commit();
+    const second = await commit();
+    const third = await commit();
+    const replay = Promise.withResolvers();
+    const flushing = Promise.withResolvers();
+    const live = Promise.withResolvers();
+    const sent = [];
+    const socket = {
+      readyState: 1,
+      bufferedAmount: 0,
+      send(data, done) {
+        const { seq } = JSON.parse(data);
+        sent.push(seq);
+        if (seq === 2) replay.resolve(done);
+        else if (seq === 4) flushing.resolve(done);
+        else {
+          done();
+          if (seq === 8) live.resolve();
+        }
+      },
+      close() { assert.fail("unexpected stream failure"); },
+    };
+    const stream = new BallStream(socket, id, 1);
+    t.after(() => stream.stop());
+    // Simulate notification arriving after registration but before the snapshot.
+    stream.enqueue(third);
+    const ready = stream.start();
+    const resumeReplay = await replay.promise;
+    stream.enqueue(second);
+    const fourth = await commit();
+    stream.enqueue(fourth);
+    stream.enqueue(fourth);
+    assert.deepEqual(sent, [2]);
+    resumeReplay();
+
+    const resumeFlush = await flushing.promise;
+    const fifth = await commit();
+    const sixth = await commit();
+    stream.enqueue(sixth);
+    stream.enqueue(fifth);
+    resumeFlush();
+    await ready;
+    assert.deepEqual(sent, [2, 3, 4, 5, 6]);
+
+    stream.enqueue(fifth);
+    await commit(); // Simulate a missing notification for 7.
+    stream.enqueue(await commit());
+    await live.promise;
+    assert.deepEqual(sent, [2, 3, 4, 5, 6, 7, 8]);
+  });
