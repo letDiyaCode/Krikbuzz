@@ -1,10 +1,20 @@
 import type { Ball } from "../generated/prisma/client.js";
 import { runRate } from "./scoring.js";
+import type { InningsScore, InningsState } from "./types.js";
 import type { Transition } from "./state.js";
 
 export function toBallEvent({ ball, scored, completedInnings, next }: Transition & { ball: Ball }) {
   // The closing delivery belongs to the old innings, even after a transition.
   const innings = completedInnings ?? next.innings;
+  return formatBallEvent(ball, innings, scored.score, scored.delivery.bowlerRuns);
+}
+
+export function formatBallEvent(
+  ball: Ball,
+  innings: Pick<InningsState, "cycle" | "number">,
+  score: InningsScore,
+  bowlerRuns: number,
+) {
   return {
     type: "ball" as const,
     matchId: ball.matchId,
@@ -12,8 +22,8 @@ export function toBallEvent({ ball, scored, completedInnings, next }: Transition
     cycleId: `c${innings.cycle}`,
     innings: innings.number,
     over: ball.over,
-    delivery: { ...ball, bowlerRuns: scored.delivery.bowlerRuns },
-    scoreAfter: { ...scored.score, runRate: runRate(scored.score) },
+    delivery: { ...ball, bowlerRuns },
+    scoreAfter: { ...score, runRate: runRate(score) },
     commentary: null,
     createdAt: ball.createdAt,
   };

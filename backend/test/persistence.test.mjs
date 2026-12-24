@@ -119,3 +119,22 @@ test("simulation endpoint authorizes one committed delivery using the current ro
   assert.equal(event.scoreAfter.runs, saved[0].totalRuns);
   assert.equal(event.seq, saved[0].seq);
 });
+
+test("history resumes mid-innings and reproduces committed events across cycles", async t => {
+  const { readBallHistory } = await import("../dist/engine/history.js");
+  const { toBallEvent } = await import("../dist/engine/ballEvents.js");
+  const id = await fixture(t);
+  const events = [];
+  for (const changes of [
+    { wides: 2 }, { noBalls: 1, byes: 1 }, { dismissal: "CAUGHT", dismissedPlayerId: "a:1" },
+    ...Array.from({ length: 12 }, () => ({})),
+  ]) {
+    events.push(toBallEvent(await persistDelivery(id, delivery(changes))));
+  }
+  await disconnectDatabase();
+  for (const since of [0, 2, 7, 14, 15]) {
+    const replay = await Array.fromAsync(readBallHistory(id, since, 15));
+    assert.deepEqual(replay, events.slice(since));
+  }
+  assert.deepEqual(await Array.fromAsync(readBallHistory(id, 2, 5)), events.slice(2, 5));
+});

@@ -1,3 +1,4 @@
+import { readBallHistory } from "../engine/history.js";
 import type { BallEvent } from "../engine/ballEvents.js";
 import { randomUUID } from "node:crypto";
 import { WebSocket, WebSocketServer, type ServerOptions } from "ws";
@@ -43,7 +44,24 @@ export class ConnectionManager extends WebSocketServer<typeof ManagedClient> {
     this.once("close", () => clearInterval(this.heartbeat));
   }
 
-  subscribe(client: ManagedClient, matchId: string) {
+  async replayAndSubscribe(client: ManagedClient, matchId: string, since: number, lastSeq: number) {
+    try {
+      if (since < lastSeq) {
+        for await (const event of readBallHistory(matchId, since, lastSeq)) {
+          if (this.stopping || client.readyState !== WebSocket.OPEN) return;
+          // Wait for each write so a long replay cannot fill the socket buffer.
+          await new Promise<void>((resolve, reject) => {
+            client.send(JSON.stringify(event), error => error ? reject(error) : resolve());
+          });
+        }
+      }
+      if (!this.stopping && client.readyState === WebSocket.OPEN) this.subscribe(client, matchId);
+    } catch {
+      if (client.readyState === WebSocket.OPEN) client.close(1011, "Delivery replay failed");
+    }
+  }
+
+  private subscribe(client: ManagedClient, matchId: string) {
     const group = this.subscribers.get(matchId) ?? new Set<ManagedClient>();
     this.subscribers.set(matchId, group);
     group.add(client);

@@ -11,7 +11,7 @@ type SocketHost = Server & { [attached]?: ConnectionManager };
 export function attachWebSocketServer(server: SocketHost) {
   if (server[attached]) return server[attached];
 
-  const verified = new WeakMap<IncomingMessage, string>();
+  const verified = new WeakMap<IncomingMessage, { matchId: string; since: number; lastSeq: number }>();
   const verifyClient: VerifyClientCallbackAsync = ({ req }, done) => {
     const origin = req.headers.origin;
     if (origin !== undefined && origin !== env.frontendOrigin) return done(false, 401);
@@ -21,10 +21,18 @@ export function attachWebSocketServer(server: SocketHost) {
     if (ids.length !== 1 || !/^[A-Za-z0-9_-]{1,128}$/.test(ids[0])) return done(false, 400);
     const id = ids[0];
 
-    const lookup = async () => getPrisma().match.findUnique({ where: { id }, select: { id: true } });
+    const cursors = params.getAll("since");
+    const raw = cursors[0] ?? "0";
+    const since = Number(raw);
+    if (cursors.length > 1 || !/^\d+$/.test(raw) || !Number.isSafeInteger(since)) {
+      return done(false, 400);
+    }
+
+    const lookup = async () => getPrisma().match.findUnique({ where: { id }, select: { id: true, lastSeq: true } });
     void lookup().then(match => {
       if (!match) return done(false, 404);
-      verified.set(req, match.id);
+      if (since > match.lastSeq) return done(false, 409);
+      verified.set(req, { matchId: match.id, since, lastSeq: match.lastSeq });
       done(true);
     }, () => done(false, 503));
   };
@@ -37,9 +45,10 @@ export function attachWebSocketServer(server: SocketHost) {
   });
   server[attached] = sockets;
   sockets.on("connection", (client, req) => {
-    const matchId = verified.get(req);
-    if (!matchId) return client.terminate();
-    sockets.subscribe(client, matchId);
+    const subscription = verified.get(req);
+    if (!subscription) return client.terminate();
+    const { matchId, since, lastSeq } = subscription;
+    void sockets.replayAndSubscribe(client, matchId, since, lastSeq);
   });
   const unsubscribe = onBallCommitted(event => sockets.broadcast(event));
   sockets.once("close", () => {
