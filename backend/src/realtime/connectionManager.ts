@@ -1,3 +1,4 @@
+import type { ChatEvent } from "../modules/chat/service.js";
 import { BallStream } from "./ballStream.js";
 import type { BallEvent } from "../engine/ballEvents.js";
 import { randomUUID } from "node:crypto";
@@ -57,7 +58,7 @@ export class ConnectionManager extends WebSocketServer<typeof ManagedClient> {
     void stream.start();
   }
 
-  broadcast(event: BallEvent) {
+  broadcast(event: BallEvent | ChatEvent) {
     const group = this.subscribers.get(event.matchId);
     if (!group || this.stopping) return;
     for (const stream of group) stream.enqueue(event);

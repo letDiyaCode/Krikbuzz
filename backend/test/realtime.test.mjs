@@ -8,8 +8,10 @@ import WebSocket from "ws";
 if (!process.env.TEST_DATABASE_URL) throw new Error("Set TEST_DATABASE_URL to a migrated test database");
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
 process.env.NODE_ENV = "test";
+process.env.JWT_SECRET = randomUUID();
 
 const { app } = await import("../dist/app.js");
+const { signToken, signingKey } = await import("../dist/modules/auth/token.js");
 const { attachWebSocketServer } = await import("../dist/websocket.js");
 const { getPrisma, disconnectDatabase } = await import("../dist/database/prisma.js");
 const { persistDelivery } = await import("../dist/engine/persistence.js");
@@ -43,6 +45,7 @@ async function setup(t) {
     await new Promise(resolve => server.close(resolve));
     assert.equal(hub.clients.size, 0);
     const matchId = { in: ids };
+    await db.chatMessage.deleteMany({ where: { matchId } });
     await db.ball.deleteMany({ where: { matchId } });
     await db.innings.deleteMany({ where: { matchId } });
     await db.match.deleteMany({ where: { id: matchId } });
@@ -75,7 +78,7 @@ async function setup(t) {
     await once(ws, "open");
     return { ws, events, arrivals };
   }
-  return { ids, hub, connect, committed };
+  return { ids, hub, connect, committed, port: server.address().port };
 }
 
 async function received(client, count) {
@@ -196,4 +199,44 @@ test("a slow peer and a disconnect during broadcast do not block healthy clients
   await verify([healthy], id, 0, 3);
   const recovered = await connect(id, 1);
   await verify([recovered], id, 1, 3);
+});
+
+test("only committed chat reaches match subscribers and ball replay keeps its cursor", { timeout }, async t => {
+  const { ids: [id, other], connect, port } = await setup(t);
+  const db = getPrisma();
+  const user = await db.user.create({ data: {
+    name: "Fan", email: randomUUID() + "@example.test", passwordHash: "unused",
+  } });
+  t.after(() => db.user.delete({ where: { id: user.id } }));
+  const token = await signToken(user, signingKey());
+  const url = `http://127.0.0.1:${port}/api/matches/${id}/chat`;
+  const post = message => fetch(url, {
+    method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ message }),
+  });
+  const [first, second, isolated] = await Promise.all([connect(id), connect(id), connect(other)]);
+  await persistDelivery(id, dot);
+  assert.equal((await post("You idiot")).status, 422);
+  const response = await post("  Great shot!  ");
+  assert.equal(response.status, 201);
+  const event = await response.json();
+  assert.equal(event.type, "chat");
+  assert.equal(event.message, "Great shot!");
+  assert.equal("seq" in event, false);
+  assert.deepEqual(await (await fetch(url)).json(), { messages: [event] });
+
+  // Subsequent balls mark the end of the observation window on both matches.
+  await persistDelivery(id, dot);
+  await persistDelivery(other, dot);
+  await Promise.all([received(first, 3), received(second, 3), received(isolated, 1)]);
+  for (const client of [first, second]) {
+    assert.deepEqual(client.events.map(e => e.seq), [1, undefined, 2]);
+    assert.deepEqual(client.events[1], event);
+  }
+  assert.deepEqual(isolated.events.map(e => e.matchId), [other]);
+
+  const resumed = await connect(id, 1);
+  await persistDelivery(id, dot);
+  await received(resumed, 2);
+  assert.deepEqual(resumed.events.map(e => e.seq), [2, 3]);
 });

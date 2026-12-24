@@ -113,14 +113,20 @@ The competition requires JSON ball messages with `type: "ball"`, increasing inte
 
 The sequence starts at one and increases by one per committed delivery, including wides and no-balls. A null commentary indicates pending work. History may contain a completed line. Overs are derived from legalBalls. On innings or cycle change, refresh the current snapshot and ignore an older snapshot if the client has already advanced.
 
+### Live fan chat
+
+The existing read-only match socket broadcasts the saved POST response to all connected subscribers of that match after approval and persistence. Submit messages through HTTP. Chat events have no delivery sequence and do not change the ball cursor.
+
+```json
+{"type":"chat","matchId":"demo","id":"m1","userId":"u1","name":"Asha","message":"Great shot!","createdAt":"2026-12-27T10:00:01Z"}
+```
+
+On connection or reconnect, subscribe first and then fetch the latest chat history over HTTP. Merge by message ID to handle overlapping history, live events and POST responses. The socket replays only balls.
+
 ### Proposed auxiliary events
 
 ```json
 {"type":"commentary","matchId":"demo","ballSeq":88,"text":"Four runs off the bat!"}
-```
-
-```json
-{"type":"chat","matchId":"demo","id":"m1","userId":"u1","name":"Asha","message":"Great shot!","createdAt":"2026-12-27T10:00:01Z"}
 ```
 
 ```json

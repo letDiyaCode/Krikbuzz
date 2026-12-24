@@ -1,3 +1,4 @@
+import { onChatCommitted } from "./modules/chat/service.js";
 import type { IncomingMessage, Server } from "node:http";
 import type { VerifyClientCallbackAsync } from "ws";
 import { env } from "./config/env.js";
@@ -50,9 +51,11 @@ export function attachWebSocketServer(server: SocketHost) {
     const { matchId, since } = subscription;
     sockets.subscribe(client, matchId, since);
   });
-  const unsubscribe = onBallCommitted(event => sockets.broadcast(event));
+  const unsubscribeChat = onChatCommitted(event => sockets.broadcast(event));
+  const unsubscribeBalls = onBallCommitted(event => sockets.broadcast(event));
   sockets.once("close", () => {
-    unsubscribe();
+    unsubscribeBalls();
+    unsubscribeChat();
     delete server[attached];
   });
   return sockets;

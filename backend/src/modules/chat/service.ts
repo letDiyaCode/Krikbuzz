@@ -13,6 +13,14 @@ function chatEvent({ user, ...entry }: ChatEntry & { user: { name: string } }) {
   return { type: "chat" as const, ...entry, name: user.name, createdAt: entry.createdAt.toISOString() };
 }
 
+export type ChatEvent = ReturnType<typeof chatEvent>;
+const listeners = new Set<(event: ChatEvent) => void>();
+
+export function onChatCommitted(listener: (event: ChatEvent) => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
 async function storage<T>(operation: () => Promise<T>) {
   try {
     return await operation();
@@ -37,7 +45,16 @@ export async function postChatMessage(matchId: string, userId: string, message: 
     data: { matchId, userId, message, moderationStatus: "APPROVED" },
     select: fields,
   }));
-  return chatEvent(saved);
+  const event = chatEvent(saved);
+  for (const listener of listeners) {
+    try {
+      listener(event);
+    } catch {
+      // A notification failure must not prompt a retry of an already saved message.
+      console.error("Chat notification failed", event.matchId, event.id);
+    }
+  }
+  return event;
 }
 
 export async function chatHistory(matchId: string) {
