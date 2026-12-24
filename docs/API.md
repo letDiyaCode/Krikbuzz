@@ -50,10 +50,17 @@ GET `/api/matches/:id/leaderboard` is public. It returns `{"leaderboard":[]}` be
 
 The sixth legal delivery settles the over in the same transaction as the ball. Team totals include all extras. Exact predictions earn 10 points, adjacent buckets earn 3, and other misses earn 0. Zero-point participants appear in the rankings. Pending predictions and predictions voided because an innings ended early are excluded.
 
+### Fan chat
+
+POST `/api/matches/:id/chat` accepts only `{"message":"Great shot!"}` from an authenticated fan or admin. The server trims the message and accepts 1–500 Unicode code points. Invalid input returns 400. A successful write returns 201 with the saved chat event, including the authenticated sender’s ID and display name.
+
+Each user has five attempts per rolling ten seconds across all matches. Moderation rejections count toward the limit. A 429 response includes `Retry-After` in seconds. Rejected messages return 422 and are never stored. Development and test use a limited English word filter. Production submissions return 503 until a moderation provider is connected. Storage failures also return 503.
+
+GET `/api/matches/:id/chat` is public and returns `{"messages":[]}` with up to 50 recent approved chat events, oldest first. Both routes return 404 for an unknown match.
+
 ### Proposed supporting reads
 
 - GET `/api/matches/:id` returns a consistent snapshot containing match, recent balls, current players, teams, next prediction target and last committed seq. Query the snapshot in one consistent read, then subscribe from that seq. Use null for a closed prediction target.
-- GET `/api/matches/:id/chat` returns `{"messages":[]}` with up to 50 recent chat events, oldest first. Subscribe before fetching and merge by message ID.
 - GET `/api/matches/:id/balls/:seq` returns one ball including its latest commentary. Refresh unresolved lines after reconnect or a missed commentary notification.
 
 ### Proposed errors
