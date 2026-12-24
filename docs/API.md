@@ -44,6 +44,12 @@ Send a bearer token for a fan or admin. The server uses the authenticated accoun
 
 Successful submissions return 201 with the pending prediction shown above. Invalid inputs return 400, missing or invalid credentials return 401, and unknown matches return 404. A 409 response distinguishes `OVER_LOCKED`, `TARGET_UNAVAILABLE`, `STALE_CYCLE` and `DUPLICATE_PREDICTION`. Include the cycle ID to prevent delayed requests from landing in a new contest.
 
+### Leaderboard and prediction settlement
+
+GET `/api/matches/:id/leaderboard` is public. It returns `{"leaderboard":[]}` before the first settlement and 404 for an unknown match. Each ranked entry contains only rank, userId, name and points. Both innings count toward the current cycle. Ties receive distinct ranks in ascending user ID order. A new cycle starts with empty standings.
+
+The sixth legal delivery settles the over in the same transaction as the ball. Team totals include all extras. Exact predictions earn 10 points, adjacent buckets earn 3, and other misses earn 0. Zero-point participants appear in the rankings. Pending predictions and predictions voided because an innings ended early are excluded.
+
 ### Proposed supporting reads
 
 - GET `/api/matches/:id` returns a consistent snapshot containing match, recent balls, current players, teams, next prediction target and last committed seq. Query the snapshot in one consistent read, then subscribe from that seq. Use null for a closed prediction target.

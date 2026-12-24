@@ -2,14 +2,9 @@ import { z } from "zod";
 import { getPrisma } from "../../database/prisma.js";
 import { INNINGS_PER_MATCH } from "../../engine/rules.js";
 import { ApiError } from "../../errors/ApiError.js";
-import { Prisma, PredictionBucket as DbBucket } from "../../generated/prisma/client.js";
-import { parsePredictionBucket, type PredictionBucket } from "./domain.js";
-
-const databaseBuckets = {
-  "0-5": DbBucket.ZERO_TO_FIVE,
-  "6-10": DbBucket.SIX_TO_TEN,
-  "11+": DbBucket.ELEVEN_PLUS,
-} satisfies Record<PredictionBucket, DbBucket>;
+import { Prisma } from "../../generated/prisma/client.js";
+import { databaseBuckets } from "./buckets.js";
+import { parsePredictionBucket } from "./domain.js";
 
 const submission = z.strictObject({
   innings: z.int().min(1).max(INNINGS_PER_MATCH),

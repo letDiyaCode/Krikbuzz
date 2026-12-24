@@ -1,3 +1,4 @@
+import { settlePredictions } from "../modules/predictions/settlement.js";
 import { publishBall, toBallEvent } from "./ballEvents.js";
 import { getPrisma } from "../database/prisma.js";
 import type { Ball, Prisma } from "../generated/prisma/client.js";
@@ -116,6 +117,10 @@ function commitDelivery(
         crossedOnRunOut: delivery.dismissal === "RUN_OUT" && crossedOnRunOut,
       },
     });
+    // Settle against the innings that received this ball, even when a chase opens.
+    if (event.scored.overCompleted || event.completedInnings) {
+      await settlePredictions(tx, ball, event.scored.overCompleted, !!event.completedInnings);
+    }
     await tx.innings.update({
       where: { id: inningsId },
       data: { ...event.scored.score, status: event.completedInnings ? "COMPLETED" : "IN_PROGRESS" },
