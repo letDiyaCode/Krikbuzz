@@ -27,3 +27,11 @@ export async function request<T>(path: string, options: {
   }
   return result;
 }
+
+export function matchSocketUrl(matchId: string, since: number) {
+  const url = new URL("/ws", origin);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("matchId", matchId);
+  url.searchParams.set("since", String(since));
+  return url;
+}

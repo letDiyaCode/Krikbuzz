@@ -12,7 +12,7 @@ function Navigation() {
   return (
     <nav aria-label="Main navigation">
       <Link href="/" aria-current={path === "/" ? "page" : undefined}><Icon name="dashboard" />Dashboard</Link>
-      <Link href="/live" aria-current={path === "/live" ? "page" : undefined}><Icon name="live" />Live matches</Link>
+      <Link href="/live" aria-current={path === "/live" || path.startsWith("/matches/") ? "page" : undefined}><Icon name="live" />Live matches</Link>
       <button disabled title="Coming soon"><Icon name="trophy" />Leaderboard</button>
     </nav>
   );

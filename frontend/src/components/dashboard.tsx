@@ -7,20 +7,7 @@ import { Icon } from "./icons";
 import { useSession } from "./session";
 import { Badge, Button, Card, Divider, EmptyState, ErrorState, Loading } from "./ui";
 
-const statuses = {
-  LIVE: "Live", SCHEDULED: "Upcoming", COMPLETED: "Completed", ABANDONED: "Abandoned",
-};
-
-type Match = {
-  id: string;
-  title: string;
-  status: keyof typeof statuses;
-  homeTeamId: string;
-  awayTeamId: string;
-  currentInnings: number;
-  oversLimit: number;
-  innings: { battingTeamId: string; runs: number; wickets: number; legalBalls: number }[];
-};
+import { statuses, type Match } from "@/lib/match";
 
 export function DashboardHero({ children }: { children: ReactNode }) {
   const { session, open } = useSession();
@@ -54,8 +41,7 @@ function Team({ match, team }: { match: Match; team: string }) {
   );
 }
 
-function Summary({ match, expanded }: { match: Match; expanded: boolean }) {
-  const current = match.innings[match.currentInnings - 1];
+function Summary({ match }: { match: Match }) {
   return (
     <Card className="match-card">
       <div className="match-title">
@@ -69,22 +55,15 @@ function Summary({ match, expanded }: { match: Match; expanded: boolean }) {
       <div className="match-content">
         <Team team={match.homeTeamId} match={match} />
         <Team team={match.awayTeamId} match={match} />
-        {!expanded && <Link className="button primary" href={`/matches/${encodeURIComponent(match.id)}`}>
-          Match summary <span aria-hidden="true">→</span>
-        </Link>}
+        <Link className="button primary" href={`/matches/${encodeURIComponent(match.id)}`}>
+          Match centre <span aria-hidden="true">→</span>
+        </Link>
       </div>
-      {expanded && current && (
-        <p className="match-detail">
-          Innings {match.currentInnings} · {current.legalBalls} legal balls
-          {current.legalBalls > 0 && ` · Run rate ${(current.runs * 6 / current.legalBalls).toFixed(2)}`}
-          {match.currentInnings === 2 && match.innings[0] && ` · Target ${match.innings[0].runs + 1}`}
-        </p>
-      )}
     </Card>
   );
 }
 
-export function MatchList({ liveOnly, matchId }: { liveOnly?: boolean; matchId?: string }) {
+export function MatchList({ liveOnly }: { liveOnly?: boolean }) {
   const [matches, setMatches] = useState<Match[]>();
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -115,19 +94,17 @@ export function MatchList({ liveOnly, matchId }: { liveOnly?: boolean; matchId?:
     return () => { controller.abort(); clearTimeout(timer); };
   }, [refresh]);
 
-  const dashboard = !liveOnly && !matchId;
+  const dashboard = !liveOnly;
   const visible = matches?.filter(match => {
-    if (matchId) return match.id === matchId;
     if (liveOnly) return match.status === "LIVE";
     return filter === "All" || statuses[match.status] === filter;
   });
   const Heading = dashboard ? "h2" : "h1";
   return (
     <section id="matches" tabIndex={-1} className={dashboard ? "dashboard-list" : ""} aria-labelledby="matches-title">
-      {matchId && <Link className="back-link" href="/">← All matches</Link>}
       <div className="system-heading">
         <div className="flex items-center justify-between gap-3">
-          <Heading id="matches-title">{matchId ? "Match summary" : liveOnly ? "Live matches" : "Matches"}</Heading>
+          <Heading id="matches-title">{liveOnly ? "Live matches" : "Matches"}</Heading>
           <button className="refresh" disabled={busy} aria-label="Refresh matches" onClick={() => {
             setBusy(true);
             setRefresh(value => value + 1);
@@ -148,10 +125,10 @@ export function MatchList({ liveOnly, matchId }: { liveOnly?: boolean; matchId?:
       </Card>}
       {!matches && !failed && <Loading>Loading matches…</Loading>}
       {visible?.length === 0 && !failed && <Card className="p-6">
-        <EmptyState>{matchId ? "Match not found" : "No matches to show"}</EmptyState>
+        <EmptyState>No matches to show</EmptyState>
       </Card>}
       <div className="grid gap-4">
-        {visible?.map(match => <Summary match={match} expanded={!!matchId} key={match.id} />)}
+        {visible?.map(match => <Summary match={match} key={match.id} />)}
       </div>
     </section>
   );

@@ -124,6 +124,12 @@ The competition requires JSON ball messages with `type: "ball"`, increasing inte
 
 The sequence starts at one and increases by one per committed delivery, including wides and no-balls. A null commentary indicates pending work. History may contain a completed line. Overs are derived from legalBalls. On innings or cycle change, refresh the current snapshot and ignore an older snapshot if the client has already advanced.
 
+### Delivery history and live match centre
+
+GET `/api/matches/:id/balls?since=<seq>` is public. It returns `{"balls":[...]}` in ascending sequence order through the last committed sequence at the start of the read. The cursor is exclusive and defaults to zero. Cursors at or above the latest sequence return an empty array. Invalid or repeated cursors return 400 and unknown matches return 404.
+
+The match centre uses the listing snapshot and its lastSeq to load up to 60 recent deliveries in the current cycle. It opens the socket at that cursor, ignores duplicates and reconnects from the last contiguous delivery on gaps. The feed initially shows 12 balls. Pausing freezes the displayed rows while the scoreboard and recent overs keep updating. The HTTP endpoint itself has no result cap.
+
 ### Live fan chat
 
 The existing read-only match socket broadcasts the saved POST response to all connected subscribers of that match after approval and persistence. Submit messages through HTTP. Chat events have no delivery sequence and do not change the ball cursor.

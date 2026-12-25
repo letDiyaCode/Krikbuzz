@@ -198,15 +198,20 @@ test("replay and live writes share one ordered cursor across both handoff window
     assert.deepEqual(sent, [2, 3, 4, 5, 6, 7, 8]);
   });
 
-test("public match listing isolates teams and replaces previous innings on rollover", async t => {
+async function serve(t) {
   const { app } = await import("../dist/app.js");
-  const id = await fixture(t);
-  const other = await fixture(t);
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise(resolve => server.close(resolve)));
+  return `http://127.0.0.1:${server.address().port}/api/matches`;
+}
+
+test("public match listing isolates teams and replaces previous innings on rollover", async t => {
+  const id = await fixture(t);
+  const other = await fixture(t);
+  const url = await serve(t);
   async function read() {
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/matches`);
+    const response = await fetch(url);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("cache-control"), "no-store");
     const { matches } = await response.json();
@@ -226,4 +231,44 @@ test("public match listing isolates teams and replaces previous innings on rollo
   assert.equal(fresh.currentCycle, 2);
   assert.equal(fresh.lastSeq, 9);
   assert.deepEqual(fresh.innings.map(i => i.runs), [0]);
+});
+
+test("ball history validates the cursor and distinguishes unknown matches from empty history", async t => {
+  const url = await serve(t);
+  const id = await fixture(t);
+  assert.deepEqual(await (await fetch(`${url}/${id}/balls`)).json(), { balls: [] });
+  assert.equal((await fetch(`${url}/${randomUUID()}/balls`)).status, 404);
+  assert.equal((await fetch(`${url}/bad!/balls`)).status, 400);
+  for (const value of ["", "-1", "0.5", "1e2", "9007199254740992", "1&since=2"]) {
+    assert.equal((await fetch(`${url}/${id}/balls?since=${value}`)).status, 400);
+  }
+});
+
+test("HTTP history excludes the cursor, includes extras and saved lines, and spans cycles", async t => {
+  const id = await fixture(t);
+  const url = `${await serve(t)}/${id}/balls`;
+  await persistDelivery(await fixture(t), delivery());
+  await persistDelivery(id, delivery({ batRuns: 1 }));
+  const wide = await persistDelivery(id, delivery({ wides: 1 }));
+  await getPrisma().commentary.update({
+    where: { ballId: wide.ball.id }, data: { status: "COMPLETED", text: "Wide!" },
+  });
+  for (let i = 0; i < 5; i++) await persistDelivery(id, delivery());
+  await persistDelivery(id, delivery({ batRuns: 4 }));
+  await persistDelivery(id, delivery());
+  const all = await (await fetch(url)).json();
+  assert.deepEqual(all.balls.map(b => b.seq), [1,2,3,4,5,6,7,8,9]);
+  const response = await fetch(url + "?since=1");
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const { balls } = await response.json();
+  assert.deepEqual(balls, all.balls.slice(1));
+  assert.ok(balls.every(b => b.matchId === id && b.type === "ball"));
+  assert.equal(balls[0].scoreAfter.legalBalls, 1);
+  assert.equal(balls[0].scoreAfter.runs, 2);
+  assert.equal(balls[0].commentary, "Wide!");
+  assert.equal(balls.at(-2).innings, 2);
+  assert.equal(balls.at(-1).cycleId, "c2");
+  for (const since of [9, 10]) {
+    assert.deepEqual(await (await fetch(url + "?since=" + since)).json(), { balls: [] });
+  }
 });

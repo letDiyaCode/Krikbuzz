@@ -1,0 +1,74 @@
+.centre { --pad: clamp(.875rem, 2vw, 1.6rem); font-variant-numeric: tabular-nums; }
+.centre-heading, .board-header, .board-footer, .feed-heading, .centre h2 {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+.centre-heading, .board-header, .feed-heading { justify-content: space-between; }
+.centre-heading { margin-bottom: 1.25rem; flex-wrap: wrap; }
+.centre h1 { font-size: var(--text-heading); letter-spacing: -.045em; overflow-wrap: anywhere; }
+.centre .back-link { margin-bottom: .25rem; }
+.centre h2 { font-size: 1.1rem; letter-spacing: -.025em; }
+.centre h2 svg { color: var(--accent); }
+.scoreboard {
+  position: sticky; top: 0; z-index: 1; border-radius: var(--radius-panel);
+  background: var(--midnight); color: var(--ivory); overflow: hidden;
+  border: 1px solid var(--line);
+}
+.board-header, .board-footer { padding: .7rem var(--pad); font-size: .8rem; flex-wrap: wrap; }
+.board-header { color: var(--mint); border-bottom: 1px solid #ffffff24; }
+.board-teams { display: grid; gap: .9rem; padding: 1rem var(--pad); }
+.board-teams .team { min-width: 0; gap: .6rem; }
+.board-teams .crest { width: 2rem; height: 2.25rem; font-size: .85rem; }
+.board-teams small { display: block; color: var(--mint); font-size: .75rem; font-weight: 500; letter-spacing: 0; }
+.board-score { font-size: 1.6rem; margin-left: auto; font-weight: 750; line-height: 1.1; letter-spacing: -.045em; text-align: right; }
+.board-footer { background: var(--teal); color: white; column-gap: 1.25rem; }
+.board-footer strong { margin-right: auto; overflow-wrap: anywhere; }
+.board-footer b { margin-left: .25rem; }
+.centre-panels { display: grid; gap: 1rem; align-items: start; margin-top: 1rem; }
+.feed-heading, .overs-card h2 { padding: .8rem var(--pad); min-height: 4.5rem; }
+.feed-heading button { padding: .5rem .7rem; font-size: .825rem; }
+.pause-note { padding: .6rem var(--pad); background: var(--soft); color: var(--muted); font-size: .875rem; }
+.delivery {
+  display: grid; grid-template-columns: 2.3rem auto minmax(0, 1fr); gap: .65rem;
+  align-items: center; font-size: .875rem; padding: 1rem var(--pad);
+}
+.delivery:first-child { background: var(--soft); }
+.delivery + .delivery, .over-row { border-top: 1px solid var(--line); }
+.position { font-weight: 700; }
+.position small, .over-row small { color: var(--muted); font-size: .73rem; font-weight: 500; }
+.position small { display: block; }
+.delivery p { margin-top: .25rem; color: var(--muted); }
+.after-score { display: none; }
+.marker {
+  display: inline-grid; place-content: center; min-width: 2rem; height: 2rem; padding: 0 .25rem;
+  font-weight: 700; font-size: .8rem; border-radius: 2rem; color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line);
+}
+.marker.four { background: var(--mint); color: var(--midnight); border-color: transparent; }
+.marker.six { background: var(--teal); color: white; border-color: transparent; }
+.marker.wicket { background: var(--destructive); color: white; border-color: transparent; }
+.over-row { padding: 1rem var(--pad); font-size: .9rem; }
+.centre .feedback { padding: 1.25rem; }
+@media (min-width: 25rem) {
+  .delivery { grid-template-columns: 2.3rem auto minmax(0, 1fr) auto; }
+  .after-score { display: block; }
+}
+@media (min-width: 40rem) {
+  .board-teams { grid-template-columns: 1fr 1fr; gap: 0; padding-block: 1.6rem; }
+  .board-teams .team:first-child { padding-right: var(--pad); }
+  .board-teams .team + .team { border-left: 1px solid #ffffff40; padding-left: var(--pad); }
+  .board-teams .team strong { font-size: clamp(1.15rem, 2.2vw, 1.65rem); }
+  .board-score { font-size: clamp(2rem, 4vw, 3.5rem); }
+  .board-teams small { font-size: .875rem; }
+  .board-footer, .board-header { font-size: .95rem; padding-block: .9rem; }
+  .board-teams .crest { width: 2.8rem; height: 3.1rem; font-size: 1rem; }
+}
+@media (min-width: 48rem) {
+  .centre-panels { grid-template-columns: minmax(0, 1.8fr) minmax(17rem, 1fr); gap: 1.5rem; margin-top: 1.5rem; }
+  .delivery { gap: 1rem; font-size: .95rem; }
+  .delivery .marker { min-width: 2.4rem; height: 2.4rem; font-size: .95rem; }
+}
+@media (max-height: 38rem) {
+  .scoreboard { position: static; }
+}

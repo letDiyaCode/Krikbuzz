@@ -86,6 +86,23 @@ matchRouter.post("/:id/ask", authenticate, requireRole("FAN"), async (req, res) 
   res.json({ answer: await answerQuestion(id, body.data.question) });
 });
 
+matchRouter.get("/:id/balls", async (req, res) => {
+  const { id } = req.params;
+  const raw = req.query.since ?? "0";
+  if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+    throw new ApiError(400, "INVALID_MATCH_ID", "Invalid match identifier.");
+  }
+  if (typeof raw !== "string" || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+    throw new ApiError(400, "INVALID_CURSOR", "Provide a nonnegative integer sequence.");
+  }
+  const match = await getPrisma().match.findUnique({ where: { id }, select: { lastSeq: true } });
+  if (!match) throw new ApiError(404, "MATCH_NOT_FOUND", "Match not found.");
+  // Bound this read at the committed cursor even if more deliveries arrive during replay.
+  const balls = [];
+  for await (const ball of readBallHistory(id, Number(raw), match.lastSeq)) balls.push(ball);
+  res.set("Cache-Control", "no-store").json({ balls });
+});
+
 matchRouter.get("/:id/balls/:seq", async (req, res) => {
   const { id, seq } = req.params;
   const number = Number(seq);
