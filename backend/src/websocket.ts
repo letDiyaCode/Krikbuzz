@@ -44,7 +44,7 @@ export function attachWebSocketServer(server: SocketHost) {
     path: "/ws",
     maxPayload: 64 * 1024,
     verifyClient,
-  });
+  }, env.redisUrl);
   server[attached] = sockets;
   sockets.on("connection", (client, req) => {
     const subscription = verified.get(req);
@@ -52,9 +52,9 @@ export function attachWebSocketServer(server: SocketHost) {
     const { matchId, since } = subscription;
     sockets.subscribe(client, matchId, since);
   });
-  const unsubscribeCommentary = onCommentarySaved(event => sockets.broadcast(event));
-  const unsubscribeChat = onChatCommitted(event => sockets.broadcast(event));
-  const unsubscribeBalls = onBallCommitted(event => sockets.broadcast(event));
+  const unsubscribeCommentary = onCommentarySaved(event => sockets.publish(event));
+  const unsubscribeChat = onChatCommitted(event => sockets.publish(event));
+  const unsubscribeBalls = onBallCommitted(event => sockets.publish(event));
   sockets.once("close", () => {
     unsubscribeBalls();
     unsubscribeChat();

@@ -26,7 +26,19 @@ if (!url || !["http:", "https:"].includes(url.protocol) ||
   throw new Error("FRONTEND_ORIGIN must be a single HTTP or HTTPS origin without a path");
 }
 
+const redisUrl = process.env.REDIS_URL?.trim();
+if (redisUrl) {
+  const redis = URL.parse(redisUrl);
+  if (!redis?.hostname || !["redis:", "rediss:"].includes(redis.protocol)) {
+    throw new Error("REDIS_URL must be a redis:// or rediss:// URL with a host");
+  }
+}
+const simulator = process.env.SIMULATOR_ENABLED ?? "true";
+if (!["true", "false"].includes(simulator)) throw new Error("SIMULATOR_ENABLED must be true or false");
+
 export const env = {
+  redisUrl,
+  simulatorEnabled: simulator === "true",
   geminiKey: process.env.GEMINI_API_KEY?.trim(),
   geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite",
   databaseUrl: process.env.DATABASE_URL,

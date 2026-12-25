@@ -40,7 +40,8 @@ process.on("SIGTERM", shutdown);
 server.listen(env.port, () => {
   if (stopping) return;
   stopCommentary = startCommentaryWorker();
-  if (env.databaseUrl) demoSimulator.start();
+  if (!env.simulatorEnabled) console.info("Demo simulator disabled on this instance");
+  else if (env.databaseUrl) demoSimulator.start();
   else console.warn("Demo simulator disabled: DATABASE_URL is missing");
   console.info(`Krikbuzz HTTP and WebSocket server listening on port ${env.port}`);
 });

@@ -12,6 +12,7 @@ export class BallStream {
   private readonly pending = new Map<number, BallEvent>();
   private readonly auxiliary: (ChatEvent | CommentaryEvent)[] = [];
   private draining = true;
+  private committed = 0;
   private stopped = false;
 
   constructor(
@@ -47,13 +48,24 @@ export class BallStream {
     if (!this.draining) void this.drain().catch(() => this.fail());
   }
 
+  // Coalesce database checks into the same writer as replay and live events.
+  catchUp(lastSeq: number) {
+    if (this.stopped || lastSeq <= this.cursor) return;
+    this.committed = Math.max(this.committed, lastSeq);
+    if (!this.draining) void this.drain().catch(() => this.fail());
+  }
+
   private async drain() {
     this.draining = true;
-    while (!this.stopped && (this.pending.size || this.auxiliary.length)) {
+    while (!this.stopped && (this.pending.size || this.auxiliary.length || this.committed > this.cursor)) {
       // Share the socket writer without letting a busy chat starve deliveries.
       const message = this.auxiliary.shift();
       if (message) await this.send(message);
-      if (this.stopped || !this.pending.size) continue;
+      if (this.stopped) return;
+      if (!this.pending.size) {
+        await this.replayThrough(this.committed);
+        continue;
+      }
       const next = this.pending.get(this.cursor + 1);
       if (next) {
         await this.send(next);

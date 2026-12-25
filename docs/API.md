@@ -64,6 +64,8 @@ POST `/api/matches/:id/chat` accepts only `{"message":"Great shot!"}` from an au
 
 Each user has five attempts per rolling ten seconds across all matches. Moderation rejections count toward the limit. A 429 response includes `Retry-After` in seconds. Rejected messages return 422 and are never stored. Gemini moderates configured development and production submissions. Tests and unconfigured development use a limited English word filter. Missing production credentials, provider failures and invalid moderation responses return 503 without saving the message. Storage failures also return 503.
 
+The current limiter is stored in each backend process, not in PostgreSQL or Redis. This remains an effective limit on a single instance, but replicas do not share quota state. A multi-instance deployment must pin chat writes to one instance or implement distributed rate limiting separately.
+
 GET `/api/matches/:id/chat` is public and returns `{"messages":[]}` with up to 50 recent approved chat events, oldest first. Both routes return 404 for an unknown match.
 
 ### Ask the Match

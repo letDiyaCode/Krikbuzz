@@ -289,4 +289,8 @@ From `backend`, set `TEST_DATABASE_URL` to a migrated PostgreSQL test database a
 - Confirm format and cycle policy. Proposed T20 cycles retain the demo sequence and chat, reset cycle standings and void incomplete overs.
 - Confirm unspecified evaluator fields, public read access, over numbering, admin simulation semantics and optional cycle identifiers in the [API specification](API.md). Without a cycle identifier a stale prediction can match the same innings and over in a later cycle.
 - Verify always-on hosting, connection budgets, Gemini quota, history growth and live latency. Do not truncate required replay history. Confirm admin provisioning through a secure seed.
-- Redis fan-out, innings highlights, PWA, voice and notifications are deferred until mandatory features work. Keep a single authoritative writer if scaling out.
+- Redis Pub/Sub is optional at runtime. When `REDIS_URL` is configured, set only `krikbuzz:v1:match:<matchId>` subscriptions for matches with active viewers and publish committed ball, chat and commentary events to the corresponding channel.
+- PostgreSQL is always the source of truth. Redis is not a durable queue: every Redis-enabled instance reconciles active match sequences against PostgreSQL every two seconds, and clients replay missed rows over the existing WebSocket sequence mechanism. Redis outages must not prevent local broadcasts or database-backed replay.
+- Run exactly one demo simulator with `SIMULATOR_ENABLED=true`; set it to `false` on every replica. All replicas share PostgreSQL and the same `REDIS_URL`.
+- The chat rate limiter is currently process-local. Until distributed rate limiting is implemented, constrain chat traffic to one backend instance or accept that replicas can independently grant the per-user quota. Redis should not be used as a shared chat write store in the current implementation.
+- Innings highlights, PWA, voice and notifications are deferred bonus features.

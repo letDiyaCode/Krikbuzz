@@ -1,7 +1,6 @@
-import type { CommentaryEvent } from "../modules/ai/commentary.js";
-import type { ChatEvent } from "../modules/chat/service.js";
+import { RedisBus, type MatchEvent } from "./redisBus.js";
+import { getPrisma } from "../database/prisma.js";
 import { BallStream } from "./ballStream.js";
-import type { BallEvent } from "../engine/ballEvents.js";
 import { randomUUID } from "node:crypto";
 import { WebSocket, WebSocketServer, type ServerOptions } from "ws";
 
@@ -16,8 +15,19 @@ export class ConnectionManager extends WebSocketServer<typeof ManagedClient> {
   private readonly subscribers = new Map<string, Set<BallStream>>();
   private stopping = false;
 
-  constructor(options: ServerOptions) {
+  private readonly bus?: RedisBus;
+  private readonly repairTimer?: NodeJS.Timeout;
+  private checking = false;
+
+  constructor(options: ServerOptions, redisUrl?: string) {
     super({ ...options, WebSocket: ManagedClient, clientTracking: true });
+
+    if (redisUrl) {
+      this.bus = new RedisBus(redisUrl, event => this.broadcast(event), () => void this.reconcile());
+      // A publisher can fail independently of every subscriber, even on the final ball.
+      this.repairTimer = setInterval(() => void this.reconcile(), 2000).unref();
+      this.once("close", () => this.stopBus());
+    }
 
     this.on("connection", client => {
       client.on("error", error => {
@@ -51,15 +61,48 @@ export class ConnectionManager extends WebSocketServer<typeof ManagedClient> {
     this.subscribers.set(matchId, group);
     const stream = new BallStream(client, matchId, since);
     group.add(stream);
+    if (group.size === 1) this.bus?.watch(matchId, true);
     client.once("close", () => {
       stream.stop();
       group.delete(stream);
-      if (!group.size) this.subscribers.delete(matchId);
+      if (!group.size) {
+        this.subscribers.delete(matchId);
+        this.bus?.watch(matchId, false);
+      }
     });
     void stream.start();
   }
 
-  broadcast(event: BallEvent | ChatEvent | CommentaryEvent) {
+  private async reconcile() {
+    if (this.checking || this.stopping || !this.subscribers.size) return;
+    this.checking = true;
+    try {
+      const matches = await getPrisma().match.findMany({
+        where: { id: { in: [...this.subscribers.keys()] } }, select: { id: true, lastSeq: true },
+      });
+      if (this.stopping) return;
+      for (const { id, lastSeq } of matches) {
+        for (const stream of this.subscribers.get(id) ?? []) stream.catchUp(lastSeq);
+      }
+    } catch {
+      console.error("PostgreSQL delivery reconciliation failed, will retry");
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  private stopBus() {
+    clearInterval(this.repairTimer);
+    this.bus?.stop();
+  }
+
+  publish(event: MatchEvent) {
+    if (this.stopping) return;
+    this.broadcast(event);
+    this.bus?.publish(event);
+  }
+
+  broadcast(event: MatchEvent) {
     const group = this.subscribers.get(event.matchId);
     if (!group || this.stopping) return;
     for (const stream of group) stream.enqueue(event);
@@ -68,6 +111,7 @@ export class ConnectionManager extends WebSocketServer<typeof ManagedClient> {
   shutdown() {
     if (this.stopping) return;
     this.stopping = true;
+    this.stopBus();
     clearInterval(this.heartbeat);
     const deadline = setTimeout(() => {
       for (const client of this.clients) client.terminate();
