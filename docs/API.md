@@ -48,6 +48,8 @@ The frontend reads `NEXT_PUBLIC_API_ORIGIN` at build time and defaults to `http:
 
 Send a bearer token for a fan or admin. The server uses the authenticated account. Requests accept only `innings`, `over`, `bucket` and an optional `cycleId` such as `c1`. Both numbers are one-based integers. The first available target is over 1 of the active innings. Once an over starts, only the following over is available, up to the configured limit. An opening wide or no-ball immediately closes the current over.
 
+Once the final over of the chase starts, or as soon as the chase ends early, you can predict the next cycle’s opening over. For example, during cycle `c1`, send `{"cycleId":"c2","innings":1,"over":1,"bucket":"0-5"}`. Omitting `cycleId` targets the current cycle only. The first delivery attempt in the new cycle closes this window, including a wide or no-ball.
+
 Successful submissions return 201 with the pending prediction shown above. Invalid inputs return 400, missing or invalid credentials return 401, and unknown matches return 404. A 409 response distinguishes `OVER_LOCKED`, `TARGET_UNAVAILABLE`, `STALE_CYCLE` and `DUPLICATE_PREDICTION`. Include the cycle ID to prevent delayed requests from landing in a new contest.
 
 ### Leaderboard and prediction settlement

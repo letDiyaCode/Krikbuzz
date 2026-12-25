@@ -102,3 +102,47 @@ test("mobile chat announces moderation, deduplicates echo and preserves the sess
   await button(page, "Sign out").click();
   await expect(button(page, "Sign in to predict")).toBeVisible();
 });
+
+test("the next match pick survives the final result and locks on the opening wide", async ({ api, page }) => {
+  await page.route("**/api/matches", route => route.fulfill({ json: { matches: [{
+    id: "demo", title: "Mumbai vs Delhi", homeTeamId: "mumbai", awayTeamId: "delhi",
+    status: "LIVE", currentCycle: 1, currentInnings: 1, oversLimit: 1, lastSeq: 1,
+    innings: [{ battingTeamId: "mumbai", number: 1, runs: 4, wickets: 0, legalBalls: 1 }],
+  }] } }));
+  await openMatch(page);
+  await signIn(page);
+  const socket = api.sockets[0];
+  const nextPick = page.getByRole("heading", { name: "Next match · Predict over 1" });
+  await expect(page.getByText("Predictions closed")).toBeVisible();
+  for (let seq = 2; seq <= 6; seq++) {
+    socket.send(JSON.stringify({
+      ...ball, seq, commentary: null,
+      delivery: { ...ball.delivery, deliveryInOver: seq, batRuns: 0, totalRuns: 0 },
+      scoreAfter: { ...ball.scoreAfter, legalBalls: seq, runRate: 24 / seq },
+    }));
+  }
+  await expect(page.getByRole("heading", { name: "Predict over 1", exact: true })).toBeVisible();
+  const wide = { ...ball.delivery, batRuns: 0, wides: 1, totalRuns: 1, legal: false };
+  socket.send(JSON.stringify({
+    ...ball, seq: 7, innings: 2, commentary: null, delivery: wide,
+    scoreAfter: { ...ball.scoreAfter, runs: 1, legalBalls: 0, runRate: 0 },
+  }));
+  await expect(nextPick).toBeVisible();
+  await button(page, "0-5").click();
+  await button(page, "Submit prediction").click();
+  const saved = page.getByText("Prediction saved · 0-5 runs");
+  await expect(saved).toBeVisible();
+  expect(api.submissions).toEqual([{ cycleId: "c2", innings: 1, over: 1, bucket: "0-5" }]);
+  socket.send(JSON.stringify({
+    ...ball, seq: 8, innings: 2, delivery: { ...ball.delivery, deliveryInOver: 2 },
+    scoreAfter: { ...ball.scoreAfter, runs: 5, runRate: 30 },
+  }));
+  await expect(page.getByText("Delhi won")).toBeVisible();
+  await expect(saved).toBeVisible();
+  socket.send(JSON.stringify({
+    ...ball, seq: 9, cycleId: "c2", commentary: null, delivery: wide,
+    scoreAfter: { ...ball.scoreAfter, runs: 1, legalBalls: 0, runRate: 0 },
+  }));
+  await expect(page.getByText("Predictions closed")).toBeVisible();
+  await expect(saved).toHaveCount(0);
+});

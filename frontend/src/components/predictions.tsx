@@ -9,23 +9,30 @@ import { Button, Card, ErrorState } from "./ui";
 
 export function Predictions({ match, latest, connected }: { match: Match; latest?: Ball; connected: boolean }) {
   const { session } = useSession();
-  const innings = match.currentInnings;
-  // The first attempt locks an over, even if the legal ball count did not change.
-  const over = latest?.innings === innings ? latest.over + 1 : 1;
-  const available = match.status === "LIVE" && over <= match.oversLimit;
+  // Even an illegal attempt in the last over of the chase opens the next match.
+  const lastOver = latest?.innings === match.currentInnings ? latest.over : 0;
+  const rollover = match.status === "COMPLETED" ||
+    (match.status === "LIVE" && match.currentInnings === 2 && lastOver === match.oversLimit);
+  const cycle = match.currentCycle + Number(rollover);
+  const innings = rollover ? 1 : match.currentInnings;
+  const over = rollover ? 1 : lastOver + 1;
+  const available = rollover || (match.status === "LIVE" && over <= match.oversLimit);
   return (
     <Card className="prediction">
       <div>
-        <h2><Icon name="target" />{available ? `Predict over ${over}` : "Predictions closed"}</h2>
+        <h2><Icon name="target" />{rollover ? "Next match · Predict over 1" :
+          available ? `Predict over ${over}` : "Predictions closed"}</h2>
         <p className="hint">{available ? `Innings ${innings} · Total runs including extras` : "No unstarted overs in this innings."}</p>
       </div>
-      {available && <Pick key={`${session?.user.id}-${match.currentCycle}-${innings}-${over}`}
-        match={match} over={over} connected={connected} />}
+      {available && <Pick key={`${session?.user.id}-${cycle}-${innings}-${over}`}
+        matchId={match.id} cycle={cycle} innings={innings} over={over} connected={connected} />}
     </Card>
   );
 }
 
-function Pick({ match, over, connected }: { match: Match; over: number; connected: boolean }) {
+function Pick({ matchId, cycle, innings, over, connected }: {
+  matchId: string; cycle: number; innings: number; over: number; connected: boolean;
+}) {
   const { session, open } = useSession();
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,9 +45,9 @@ function Pick({ match, over, connected }: { match: Match; over: number; connecte
     setBusy(true);
     setError("");
     try {
-      await request(`/matches/${encodeURIComponent(match.id)}/predictions`, {
+      await request(`/matches/${encodeURIComponent(matchId)}/predictions`, {
         token: session.token,
-        body: { cycleId: `c${match.currentCycle}`, innings: match.currentInnings, over, bucket: choice },
+        body: { cycleId: `c${cycle}`, innings, over, bucket: choice },
       });
       setLocked(`Prediction saved · ${choice} runs`);
     } catch (err) {

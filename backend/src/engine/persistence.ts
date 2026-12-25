@@ -104,7 +104,14 @@ function commitDelivery(
     let { state, inningsId } = await restore(tx, matchId);
     if (state.match.status === "COMPLETED") {
       state = startNextCycle(state);
-      inningsId = (await tx.innings.create({ data: state.innings })).id;
+      // Activate the opening innings reserved by early picks without changing its ID.
+      const opening = await tx.innings.upsert({
+        where: { matchId_cycle_number: { matchId, cycle: state.match.currentCycle, number: 1 } },
+        create: state.innings,
+        update: { status: "IN_PROGRESS" },
+        select: { id: true },
+      });
+      inningsId = opening.id;
     }
     if (!state.players) throw new Error("No active players");
     const { outcome, crossedOnRunOut = false } = source(state.players);

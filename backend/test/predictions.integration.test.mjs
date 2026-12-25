@@ -194,3 +194,52 @@ test("a chase ending on a wide voids both partial and unplayed overs", async t =
   assert.ok(rows.every(row => row.status === "VOID" && row.points === null && row.settledAt));
   assert.deepEqual(await board(), []);
 });
+
+test("final chase over opens only the next cycle's first over and preserves its picks through rollover", async t => {
+  const { matchId, users: [fan, admin, other], post, submit, dots, add, board } = await fixture(t);
+  const next = { cycleId: "c2", innings: 1, over: 1 };
+  assert.deepEqual(await post(fan, next), [409, "TARGET_UNAVAILABLE"]);
+  await submit(fan, { cycleId: "c1" });
+  await add({ batRuns: 4 });
+  await dots(17);
+  assert.deepEqual(await post(fan, next), [409, "TARGET_UNAVAILABLE"]);
+  await add({ wides: 1 });
+  for (const invalid of [{ over: 2 }, { innings: 2 }, { cycleId: "c3" }]) {
+    assert.equal((await post(fan, { ...next, ...invalid }))[0], 409);
+  }
+  const attempts = await Promise.all([post(fan, next), post(fan, next)]);
+  assert.deepEqual(attempts.map(([status]) => status).sort(), [201, 409]);
+  assert.equal(attempts.find(([status]) => status === 409)[1], "DUPLICATE_PREDICTION");
+  const opening = await db.innings.findFirstOrThrow({ where: { matchId, cycle: 2 } });
+  assert.equal(opening.status, "PENDING");
+  const final = await add({ batRuns: 4 });
+  assert.equal(final.next.match.status, "COMPLETED");
+  await submit(admin, { ...next, bucket: "6-10" });
+  assert.deepEqual((await board()).map(row => row.points), [10]);
+  assert.deepEqual(await post(other), [409, "TARGET_UNAVAILABLE"]);
+  const first = await add({ wides: 1 });
+  assert.equal(first.ball.seq, final.ball.seq + 1);
+  assert.equal(first.ball.inningsId, opening.id);
+  assert.equal(first.next.match.currentCycle, 2);
+  assert.deepEqual(await board(), []);
+  assert.deepEqual(await post(other, next), [409, "OVER_LOCKED"]);
+  await dots(6);
+  assert.deepEqual((await board()).map(row => [row.userId, row.points]), [[fan.id, 10], [admin.id, 3]]);
+});
+
+test("early chase opens the next match and a failed opening attempt preserves the reservation", async t => {
+  const { matchId, users: [fan, admin], post, submit, dots, add } = await fixture(t);
+  await dots(12);
+  await add({ wides: 1 });
+  const next = { cycleId: "c2" };
+  const id = await submit(fan, next);
+  await assert.rejects(add({ wides: 1, batRuns: 1 }), /Invalid delivery/);
+  const reserved = await db.innings.findFirstOrThrow({ where: { matchId, cycle: 2 } });
+  assert.equal(reserved.status, "PENDING");
+  assert.deepEqual(await post(fan, next), [409, "DUPLICATE_PREDICTION"]);
+  const first = await add({ noBalls: 1 });
+  assert.equal(first.ball.inningsId, reserved.id);
+  assert.deepEqual(await post(admin, next), [409, "OVER_LOCKED"]);
+  await dots(6);
+  assert.equal((await db.prediction.findUniqueOrThrow({ where: { id } })).points, 10);
+});

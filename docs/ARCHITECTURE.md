@@ -202,7 +202,7 @@ sequenceDiagram
 2. Serialize admin and automatic writes on the same row. Allocate lastSeq + 1 in the transaction so rollback consumes no sequence. On failure retry from persisted state. Never broadcast uncommitted results.
 3. Before a delivery, the one-based over is floor(legalBalls / 6) + 1. Add bat runs and every extra exactly once. Wides and no-balls are illegal. Ordinary balls, standalone byes and leg-byes are legal. A no-ball with byes remains illegal. Restrict generated dismissals to valid combinations. Rotate strike using completed running runs, account for the dismissed player and switch ends after six legal balls.
 4. Display completed overs and remainder separated by a dot. Run rate is 6 × runs / legalBalls, displayed as zero before the first legal ball. End an over only on a legal ball reaching a multiple of six. End innings on the configured limit, all out or a successful chase. Persist final score before advancing to the next innings or cycle.
-5. Offer the next unstarted over while the current over is in progress. Before any attempt in an innings, offer over one. Serialize prediction acceptance on the same match lock, recheck cycle, innings, target and absence of a delivery for that over. Even an opening wide locks the over. A unique constraint rejects concurrent duplicates.
+5. Offer the next unstarted over while the current over is in progress. Before any attempt in an innings, offer over one. Serialize prediction acceptance on the same match lock, recheck cycle, innings, target and absence of a delivery for that over. Even an opening wide locks the over. A unique constraint rejects concurrent duplicates. Once the last over of the chase starts or the chase ends early, accept explicit next-cycle picks for innings 1, over 1. Store these picks against a pending innings. Rollover activates that same innings under the match lock on the first delivery attempt, keeping the previous standings separate.
 6. On completion sum all over runs including extras. For ordered buckets 0–5, 6–10 and 11+, award 10 for an exact match, 3 for distance one and 0 for distance two. Settle pending rows only, in the delivery transaction. Proposed policy voids unfinished and unplayed overs. Notify clients to refresh standings after commit.
 
 ### Prediction bucket rules
@@ -286,7 +286,7 @@ From `backend`, set `TEST_DATABASE_URL` to a migrated PostgreSQL test database a
 
 ## Open decisions
 
-- Confirm format and cycle policy. Proposed T20 cycles retain the demo sequence and chat, reset cycle standings and void incomplete overs. Confirm first-over prediction windows during continuous rollover.
+- Confirm format and cycle policy. Proposed T20 cycles retain the demo sequence and chat, reset cycle standings and void incomplete overs.
 - Confirm unspecified evaluator fields, public read access, over numbering, admin simulation semantics and optional cycle identifiers in the [API specification](API.md). Without a cycle identifier a stale prediction can match the same innings and over in a later cycle.
 - Verify always-on hosting, connection budgets, Gemini quota, history growth and live latency. Do not truncate required replay history. Confirm admin provisioning through a secure seed.
 - Redis fan-out, innings highlights, PWA, voice and notifications are deferred until mandatory features work. Keep a single authoritative writer if scaling out.

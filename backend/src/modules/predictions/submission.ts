@@ -28,32 +28,57 @@ export async function submitPrediction(matchId: string, userId: string, body: un
       await tx.$queryRaw`SELECT id FROM "Match" WHERE id = ${matchId} FOR UPDATE`;
       const match = await tx.match.findUnique({ where: { id: matchId } });
       if (!match) throw new ApiError(404, "MATCH_NOT_FOUND", "Match not found.");
-      if (cycleId && cycleId !== `c${match.currentCycle}`) {
+      const openingPick = cycleId === `c${match.currentCycle + 1}` && innings === 1 && over === 1;
+      if (cycleId && cycleId !== `c${match.currentCycle}` && !openingPick) {
         throw new ApiError(409, "STALE_CYCLE", "The match cycle has changed.");
-      }
-      if (match.status !== "LIVE" || innings !== match.currentInnings || over > match.oversLimit) {
-        throw new ApiError(409, "TARGET_UNAVAILABLE", "This innings or over is unavailable.");
       }
 
       const current = await tx.innings.findUnique({
-        where: { matchId_cycle_number: { matchId, cycle: match.currentCycle, number: innings } },
+        where: { matchId_cycle_number: { matchId, cycle: match.currentCycle, number: match.currentInnings } },
         select: {
           id: true, status: true,
           balls: { orderBy: { over: "desc" }, take: 1, select: { over: true } },
         },
       });
-      if (current?.status !== "IN_PROGRESS") {
-        throw new ApiError(409, "TARGET_UNAVAILABLE", "This innings is unavailable.");
-      }
-      // Even an illegal first delivery locks its over.
-      const nextOver = (current.balls[0]?.over ?? 0) + 1;
-      if (over < nextOver) throw new ApiError(409, "OVER_LOCKED", "This over has started.");
-      if (over !== nextOver) {
-        throw new ApiError(409, "TARGET_UNAVAILABLE", "Predict only the next unstarted over.");
+      const lastOver = current?.balls[0]?.over ?? 0;
+      let inningsId: string;
+      if (openingPick) {
+        // The next cycle becomes the next available target once the final chase over locks.
+        const finalOver = match.status === "LIVE" && current?.status === "IN_PROGRESS" &&
+          lastOver === match.oversLimit;
+        const completed = match.status === "COMPLETED" && current?.status === "COMPLETED";
+        if (match.currentInnings !== INNINGS_PER_MATCH || !(finalOver || completed)) {
+          throw new ApiError(409, "TARGET_UNAVAILABLE", "The next match is not open for predictions yet.");
+        }
+        const cycle = match.currentCycle + 1;
+        const opening = await tx.innings.upsert({
+          where: { matchId_cycle_number: { matchId, cycle, number: 1 } },
+          create: {
+            matchId, cycle, number: 1, status: "PENDING",
+            battingTeamId: match.homeTeamId, bowlingTeamId: match.awayTeamId,
+          },
+          update: {},
+          select: { id: true, status: true },
+        });
+        if (opening.status !== "PENDING") {
+          throw new ApiError(409, "OVER_LOCKED", "This over has started.");
+        }
+        inningsId = opening.id;
+      } else {
+        if (match.status !== "LIVE" || innings !== match.currentInnings ||
+            over > match.oversLimit || current?.status !== "IN_PROGRESS") {
+          throw new ApiError(409, "TARGET_UNAVAILABLE", "This innings or over is unavailable.");
+        }
+        // Even an illegal first delivery locks its over.
+        if (over <= lastOver) throw new ApiError(409, "OVER_LOCKED", "This over has started.");
+        if (over !== lastOver + 1) {
+          throw new ApiError(409, "TARGET_UNAVAILABLE", "Predict only the next unstarted over.");
+        }
+        inningsId = current.id;
       }
 
       const prediction = await tx.prediction.create({
-        data: { userId, matchId, inningsId: current.id, over, bucket: databaseBuckets[bucket] },
+        data: { userId, matchId, inningsId, over, bucket: databaseBuckets[bucket] },
         select: { id: true, status: true },
       });
       return { id: prediction.id, innings, over, bucket, status: prediction.status.toLowerCase() };
