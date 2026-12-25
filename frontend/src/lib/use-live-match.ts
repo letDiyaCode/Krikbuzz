@@ -1,7 +1,7 @@
 "use client";
 
 import { useChat } from "./use-chat";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { matchSocketUrl, request } from "./api";
 import { applyBall, type Ball, type Match } from "./match";
 
@@ -12,7 +12,7 @@ type Connection = "Connecting" | "Connected" | "Reconnecting" | "Not found";
 export function useLiveMatch(id: string) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [connection, setConnection] = useState<Connection>("Connecting");
-  const [attempt, setAttempt] = useState(0);
+  const retryNow = useRef<(() => void) | null>(null);
   const { merge, refresh, messages, failed } = useChat(id);
 
   useEffect(() => {
@@ -29,7 +29,13 @@ export function useLiveMatch(id: string) {
       clearTimeout(deadline);
       setConnection("Reconnecting");
       const delay = Math.min(15_000, 500 * 2 ** Math.min(failures++, 5));
-      retryTimer = setTimeout(connect, delay * (0.8 + Math.random() * 0.4));
+      const resume = () => {
+        clearTimeout(retryTimer);
+        retryNow.current = null;
+        void connect();
+      };
+      retryNow.current = resume;
+      retryTimer = setTimeout(resume, delay * (0.8 + Math.random() * 0.4));
     }
 
     function receive(ball: Ball) {
@@ -49,7 +55,8 @@ export function useLiveMatch(id: string) {
 
     async function connect() {
       try {
-        if (!current || failures >= 3) {
+        // Bootstrap once. Even after a long outage, replay every missed ball from the saved cursor.
+        if (!current) {
           const { matches } = await request<{ matches: Match[] }>("/matches", { signal });
           if (signal.aborted) return;
           const match = matches.find(m => m.id === id);
@@ -106,12 +113,13 @@ export function useLiveMatch(id: string) {
 
     void connect();
     return () => {
+      retryNow.current = null;
       controller.abort();
       clearTimeout(retryTimer);
       clearTimeout(deadline);
       socket?.close();
     };
-  }, [id, attempt, merge, refresh]);
+  }, [id, merge, refresh]);
 
-  return { snapshot, connection, chat: { messages, failed, refresh, merge }, retry: () => setAttempt(n => n + 1) };
+  return { snapshot, connection, chat: { messages, failed, refresh, merge }, retry: () => retryNow.current?.() };
 }

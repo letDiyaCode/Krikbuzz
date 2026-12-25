@@ -77,6 +77,49 @@ test("paused feed keeps the scoreboard live and reconnect resumes at the last se
   await expect(page.getByText("Connected", { exact: true })).toBeVisible();
 });
 
+test("extended outage and manual retry preserve the last contiguous delivery", async ({ api, page }) => {
+  await openMatch(page);
+  const second = {
+    ...ball, seq: 2, delivery: { ...ball.delivery, deliveryInOver: 2 },
+    scoreAfter: { ...ball.scoreAfter, runs: 8, legalBalls: 2 },
+  };
+  api.sockets[0].send(JSON.stringify(second));
+  await expect(page.locator('[data-seq="2"]')).toHaveCount(1);
+
+  // Simulate failed handshakes before a socket can open. The listing stays unavailable.
+  api.failListing = true;
+  await page.evaluate(() => {
+    let failures = 3;
+    window.WebSocket = new Proxy(window.WebSocket, {
+      construct(target, args) {
+        if (failures-- > 0) throw new Error("Offline");
+        return Reflect.construct(target, args);
+      },
+    });
+  });
+  await api.sockets[0].close({ code: 1012 });
+  await expect(page.getByText("Connection lost.", { exact: false })).toBeVisible();
+  await button(page, "Retry now").click();
+  await expect.poll(() => api.sockets.length, { timeout: 15_000 }).toBe(2);
+  expect(new URL(api.sockets[1].url()).searchParams.get("since")).toBe("2");
+
+  // A gap must trigger another replay without advancing the cursor.
+  const third = {
+    ...ball, seq: 3, delivery: { ...ball.delivery, deliveryInOver: 3 },
+    scoreAfter: { ...ball.scoreAfter, runs: 12, legalBalls: 3 },
+  };
+  const fourth = {
+    ...ball, seq: 4, delivery: { ...ball.delivery, deliveryInOver: 4 },
+    scoreAfter: { ...ball.scoreAfter, runs: 16, legalBalls: 4 },
+  };
+  api.sockets[1].send(JSON.stringify(fourth));
+  await expect.poll(() => api.sockets.length).toBe(3);
+  expect(new URL(api.sockets[2].url()).searchParams.get("since")).toBe("2");
+  for (const event of [second, third, fourth]) api.sockets[2].send(JSON.stringify(event));
+  for (const seq of [2, 3, 4]) await expect(page.locator(`[data-seq="${seq}"]`)).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Scoreboard" })).toContainText("16/0");
+});
+
 test("mobile chat announces moderation, deduplicates echo and preserves the session across panels", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await openMatch(page);

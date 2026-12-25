@@ -166,5 +166,5 @@ Merge commentary by match and ballSeq, buffering an early line until its ball ar
 
 1. Connect to `/ws?matchId=demo&since=0` for all history or use the last applied nonnegative integer sequence. Reject invalid parameters with HTTP 400 and unknown matches with 404 before upgrade. For a cursor ahead of the stream reject with 409. After repeated failed upgrades refresh the HTTP snapshot since browsers may hide handshake status.
 2. Buffer live arrivals during ordered replay as described in the [handoff design](ARCHITECTURE.md#replay-and-live-handoff). Use WebSocket ping/pong to detect dead peers.
-3. Apply only the next contiguous sequence. Ignore already applied events. On a gap reconnect from the last contiguous cursor. Keep cursor and score together, or reload a snapshot when state is lost.
+3. Apply only the next contiguous sequence. Ignore already applied events. After a gap or repeated connection failures, automatic retries and “Retry now” both resume from the last contiguous cursor. Keep the cursor and score together. Load a fresh snapshot only when that state is unavailable, such as after a page reload.
 4. Close overloaded connections with 1013 and service restarts with 1012. Retry using bounded exponential backoff with jitter. Reconcile auxiliary state after connecting.
