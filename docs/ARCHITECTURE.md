@@ -282,7 +282,11 @@ Configure `GEMINI_API_KEY` only on the backend. Set `GEMINI_MODEL` to override t
 
 Every new delivery creates a commentary job in its transaction. The worker processes up to three due jobs per batch with 30-second leases. A failed request retries after five seconds with exponential backoff capped at one hour. Without credentials jobs stay pending and the worker remains paused. Deliveries from before job creation was introduced have no automatic backfill.
 
-Ask the Match parses supported English questions locally. PostgreSQL supplies facts from a repeatable-read transaction. Gemini selects among verified sentences and the server returns the first sentence if the service is unavailable or the choice is invalid. Raw questions stay on the backend. Moderation sends message text to Gemini and requires explicit approval before storage.
+Signed-in fans can select **Speak question** in Ask AI to start a single English recognition session (`en-IN`). The browser controls microphone permission and may process audio through its own service. Krikbuzz does not record or upload microphone audio. Only a final transcript of 1–500 characters replaces the draft. The fan can edit it before explicitly submitting through the existing authenticated question endpoint. Denial, recognition failure and cancellation preserve the typed draft.
+
+**Read answer aloud** uses browser speech synthesis on the displayed server answer. Live commentary yields during dictation and playback, then resumes with the next delivery. Leaving the panel or hiding the page stops voice activity. Typed questions and text answers work independently of browser speech support.
+
+Ask the Match parses supported English questions locally. PostgreSQL supplies facts from a repeatable-read transaction. Gemini selects among verified sentences and the server returns the first sentence if the service is unavailable or the choice is invalid. The backend does not forward raw questions to Gemini. Moderation sends message text to Gemini and requires explicit approval before storage.
 
 
 ```mermaid
@@ -331,4 +335,3 @@ From `backend`, set `TEST_DATABASE_URL` to a migrated PostgreSQL test database a
 - PostgreSQL is always the source of truth. Redis is not a durable queue: every Redis-enabled instance reconciles active match sequences against PostgreSQL every two seconds, and clients replay missed rows over the existing WebSocket sequence mechanism. Redis outages must not prevent local broadcasts or database-backed replay.
 - Run exactly one demo simulator with `SIMULATOR_ENABLED=true`; set it to `false` on every replica. All replicas share PostgreSQL and the same `REDIS_URL`.
 - The chat rate limiter is currently process-local. Until distributed rate limiting is implemented, constrain chat traffic to one backend instance or accept that replicas can independently grant the per-user quota. Redis should not be used as a shared chat write store in the current implementation.
-- Voice input for Ask the Match is deferred.

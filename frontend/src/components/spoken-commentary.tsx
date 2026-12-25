@@ -7,20 +7,40 @@ import { Icon } from "./icons";
 export function SpokenCommentary({ feed }: { feed: Ball[] }) {
   const [enabled, setEnabled] = useState(false);
   const [error, setError] = useState("");
+  const paused = useRef(false);
   const lastSpoken = useRef(0);
   const active = useRef<SpeechSynthesisUtterance | null>(null);
   const latest = feed.find(ball => ball.commentary);
 
   useEffect(() => {
+    // The browser has a single speech queue. Yield to the microphone and answer playback.
+    function pause() {
+      paused.current = true;
+      if (active.current) {
+        active.current = null;
+        window.speechSynthesis.cancel();
+      }
+    }
+    const resume = () => { paused.current = false; };
+    window.addEventListener("krikbuzz:voice-start", pause);
+    window.addEventListener("krikbuzz:voice-end", resume);
+    return () => {
+      window.removeEventListener("krikbuzz:voice-start", pause);
+      window.removeEventListener("krikbuzz:voice-end", resume);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!enabled) return;
     return () => {
+      if (!active.current) return;
       active.current = null;
       window.speechSynthesis.cancel();
     };
   }, [enabled]);
 
   useEffect(() => {
-    if (!enabled || !latest?.commentary || latest.seq <= lastSpoken.current) return;
+    if (!enabled || paused.current || !latest?.commentary || latest.seq <= lastSpoken.current) return;
     lastSpoken.current = latest.seq;
     const line = new SpeechSynthesisUtterance(latest.commentary);
     line.lang = "en-IN";

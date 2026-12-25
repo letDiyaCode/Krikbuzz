@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, request } from "@/lib/api";
 import type { useChat, Message } from "@/lib/use-chat";
+import { useQuestionVoice } from "@/lib/use-question-voice";
 import type { Match } from "@/lib/match";
 import { Icon } from "./icons";
 import { useSession } from "./session";
@@ -93,16 +94,26 @@ function FanChat({ id, chat, visible }: { id: string; chat: Chat; visible: boole
   </>;
 }
 
-function Ask({ id }: { id: string }) {
+function Ask({ id, visible }: { id: string; visible: boolean }) {
   const { session, open } = useSession();
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const input = useRef<HTMLTextAreaElement>(null);
+  const voice = useQuestionVoice(visible, text => {
+    setQuestion(text);
+    setAnswer("");
+    setError("");
+    input.current?.focus();
+  });
+  const listening = voice.mode === "listening";
+  const reading = voice.mode === "reading";
   async function ask(event: React.FormEvent) {
     event.preventDefault();
     if (!session) return open("login");
-    if (!question.trim() || busy) return;
+    if (!question.trim() || busy || listening) return;
+    voice.stop();
     setError("");
     setBusy(true);
     setAnswer("");
@@ -118,6 +129,7 @@ function Ask({ id }: { id: string }) {
     }
   }
   function edit(text: string) {
+    voice.stop();
     setQuestion(text);
     setAnswer("");
     setError("");
@@ -129,12 +141,25 @@ function Ask({ id }: { id: string }) {
       {["Who is the top scorer?", "What is the run rate?", "How many wickets have fallen?"].map(prompt =>
         <button key={prompt} type="button" disabled={busy} onClick={() => edit(prompt)}>{prompt}</button>)}
     </div>
-    <textarea id="question" className="input" maxLength={500} value={question}
+    {session && <>
+      <Button variant="outline" disabled={busy} aria-describedby="voice-hint"
+        onClick={() => listening ? voice.stop("Voice input cancelled.") : voice.listen()}>
+        <Icon name="mic" />{listening ? "Cancel listening" : "Speak question"}
+      </Button>
+      <p className="hint" id="voice-hint">Speak in English. Your browser may process audio online. Review the text before sending.</p>
+    </>}
+    <textarea ref={input} id="question" className="input" maxLength={500} value={question}
       placeholder="Ask a question…" onChange={e => edit(e.target.value)} readOnly={busy} />
-    <Button type="submit" disabled={busy || (!!session && !question.trim())}>
+    <Button type="submit" disabled={busy || listening || (!!session && !question.trim())}>
       {busy ? "Checking match data…" : session ? "Ask question" : "Sign in to ask"}
     </Button>
-    {answer && <p role="status" className="answer">{answer}</p>}
+    {answer && <>
+      <p role="status" className="answer">{answer}</p>
+      <Button variant="outline" disabled={listening} onClick={() => reading ? voice.stop() : voice.read(answer)}>
+        <Icon name="speaker" />{reading ? "Stop reading" : "Read answer aloud"}
+      </Button>
+    </>}
+    <p className="hint empty:hidden" role="status">{voice.message}</p>
     {error && <ErrorState>{error}</ErrorState>}
   </form>;
 }
@@ -168,7 +193,7 @@ export function FanPanels({ match, chat, connected, children, overs }: {
           <FanChat id={match.id} chat={chat} visible={tab === "Chat"} />
         </div>
         <div hidden={active !== "Ask AI"}>
-          <Ask key={`${session?.user.id}-${match.currentCycle}`} id={match.id} />
+          <Ask visible={active === "Ask AI"} key={`${session?.user.id}-${match.currentCycle}`} id={match.id} />
         </div>
         <div hidden={active !== "Ranks"}>
           <Standings id={match.id} key={match.currentCycle} revision={revision} />
