@@ -1,3 +1,4 @@
+import { createECDH } from "node:crypto";
 import { loadEnvFile } from "node:process";
 
 try {
@@ -36,7 +37,29 @@ if (redisUrl) {
 const simulator = process.env.SIMULATOR_ENABLED ?? "true";
 if (!["true", "false"].includes(simulator)) throw new Error("SIMULATOR_ENABLED must be true or false");
 
+const subject = process.env.VAPID_SUBJECT?.trim();
+const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
+const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
+const vapid = subject && publicKey && privateKey ? { subject, publicKey, privateKey } : undefined;
+if ((subject || publicKey || privateKey) && !vapid) {
+  throw new Error("Set all three VAPID variables or leave them empty");
+}
+
+if (vapid) {
+  try {
+    const contact = new URL(vapid.subject);
+    const pair = createECDH("prime256v1");
+    pair.setPrivateKey(Buffer.from(vapid.privateKey, "base64url"));
+    if (!["mailto:", "https:"].includes(contact.protocol) ||
+        !/^[A-Za-z0-9_-]{43}$/.test(vapid.privateKey) ||
+        pair.getPublicKey().toString("base64url") !== vapid.publicKey) throw new Error();
+  } catch {
+    throw new Error("Invalid VAPID contact or signing key pair");
+  }
+}
+
 export const env = {
+  vapid,
   redisUrl,
   simulatorEnabled: simulator === "true",
   geminiKey: process.env.GEMINI_API_KEY?.trim(),

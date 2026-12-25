@@ -1,3 +1,4 @@
+import { startWicketWorker } from "./modules/notifications/worker.js";
 import { startSummaryWorker } from "./modules/ai/inningsSummary.js";
 import { startCommentaryWorker } from "./modules/ai/commentary.js";
 import { createServer } from "node:http";
@@ -10,6 +11,7 @@ import { demoSimulator } from "./engine/simulator.js";
 const server = createServer(app);
 const sockets = attachWebSocketServer(server);
 let stopping = false;
+let stopWickets: (() => Promise<void>) | undefined;
 let stopSummaries: (() => Promise<void>) | undefined;
 let stopCommentary: (() => Promise<void>) | undefined;
 
@@ -19,7 +21,7 @@ function shutdown() {
 
   console.info("Shutting down HTTP and WebSocket servers");
   const drained = new Promise<void>(resolve => server.close(() => resolve()));
-  void Promise.all([drained, demoSimulator.stop(), stopCommentary?.(), stopSummaries?.()])
+  void Promise.all([drained, demoSimulator.stop(), stopCommentary?.(), stopSummaries?.(), stopWickets?.()])
     .then(() => disconnectDatabase())
     .catch(() => {
       console.error("Database shutdown failed");
@@ -42,6 +44,7 @@ process.on("SIGTERM", shutdown);
 server.listen(env.port, () => {
   if (stopping) return;
   stopCommentary = startCommentaryWorker();
+  if (env.databaseUrl && env.vapid) stopWickets = startWicketWorker();
   if (env.databaseUrl) stopSummaries = startSummaryWorker();
   if (!env.simulatorEnabled) console.info("Demo simulator disabled on this instance");
   else if (env.databaseUrl) demoSimulator.start();

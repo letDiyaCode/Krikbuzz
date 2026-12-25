@@ -22,6 +22,15 @@ The first table preserves the supplied competition contract. **Proposed** sectio
 
 Use JSON over HTTPS and WebSocket over TLS in production. Protected HTTP requests use `Authorization: Bearer <JWT>`. Admins inherit fan permissions. Required prediction buckets are `0-5`, `6-10` and `11+`.
 
+## Wicket alerts
+
+Both endpoints require a bearer token and return responses with `Cache-Control: no-store`.
+
+- `GET /api/matches/:id/wicket-alerts/key` returns `publicKey`, or null when alerts are disabled.
+- `POST /api/matches/:id/wicket-alerts` accepts `action` (`enable`, `status` or `disable`) and the browser's `subscription` JSON containing `endpoint`, `keys.p256dh`, `keys.auth` and optional `expirationTime`. The server takes ownership from the authenticated account. The response includes `enabled`. On removal, `unsubscribe: true` tells the browser this was the last match using its subscription.
+
+The API never returns stored subscription keys or endpoints. Invalid subscriptions return 400, missing credentials 401, unknown matches on POST 404, conflicting device ownership 409 and enabling without VAPID configuration 503. Repeated opt-ins preserve the delivery cursor.
+
 ## Innings highlights
 
 Public `GET /api/matches/:id/summaries` returns the two most recent completed innings with summary jobs, newest first across cycles. The response is `{"summaries":[]}` before a job exists. Unknown matches return 404.

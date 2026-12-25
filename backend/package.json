@@ -22,6 +22,7 @@
     "pretest": "npm run build",
     "test:db": "npm run build && node test/persistence.test.mjs && node test/predictions.integration.test.mjs",
     "test:ai": "npm run build && node test/ai.integration.test.mjs",
+    "test:push": "npm run build && node test/push.test.mjs",
     "test:cluster": "npm run build && node test/cluster.test.mjs",
     "test:realtime": "npm run build && node test/realtime.test.mjs"
   },
@@ -30,6 +31,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
+    "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.2",
     "prisma": "^7.10.1",
     "tsx": "^4.23.16",
@@ -43,6 +45,7 @@
     "express": "^5.3.0",
     "ioredis": "^5.11.1",
     "jose": "^6.3.1",
+    "web-push": "^4.0.0",
     "ws": "^8.23.4",
     "zod": "^4.6.7"
   },

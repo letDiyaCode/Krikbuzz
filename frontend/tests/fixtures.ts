@@ -50,6 +50,7 @@ export const test = base.extend<{ api: MatchApi }>({
       }
       if (path === "/matches/demo/balls") return json({ balls: [ball] });
       if (path === "/matches/demo/summaries") return json({ summaries: [] });
+      if (path === "/matches/demo/wicket-alerts/key") return json({ publicKey: null });
       if (path === "/matches/demo/leaderboard") {
         return json({ leaderboard: [{ rank: 1, userId: user.id, name: user.name, points: 10 }] });
       }

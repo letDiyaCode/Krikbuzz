@@ -246,6 +246,16 @@ After commit, the writer broadcasts locally and publishes to `krikbuzz:v1:match:
 
 Run `npm run test:cluster` from `backend` with `TEST_DATABASE_URL` pointing to a migrated test database and Redis 7 available as `redis-server` on PATH (or set `REDIS_SERVER` to the executable path). The suite starts two backend processes and a private loopback Redis server with persistence disabled. It overrides `REDIS_URL` for the test and only stops its own broker. It checks Redis forwarding separately from database catch-up, compares client deliveries to persisted rows and exercises blocked replay, duplicate publication, concurrent writes, backpressure and broker restart. Run `npm run test:realtime` with an empty `REDIS_URL` to check the single-instance path.
 
+## Wicket push notifications
+
+Apply migration `20261227000003_wicket_alerts`. From `backend`, generate one persistent key pair with `npx web-push generate-vapid-keys`. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and a contact such as `VAPID_SUBJECT=mailto:admin@example.org` in the backend environment on every instance. Keep the private key out of frontend settings and version control. Leave all three empty to disable push. Serve the frontend over HTTPS or localhost. The notification worker at `/sw.js` uses the root scope and does no caching.
+
+Signed-in fans opt in for a specific match on a specific browser. Alerts continue across match cycles and sign-out until disabled. A device belongs to one account. Disabling the final match removes the stored endpoint and asks the browser to unsubscribe. Endpoint and encryption data are private. Only approved browser push hosts are accepted.
+
+Every second, a separate worker looks for committed wickets newer than the subscription cursor within the last two minutes. A conditional cursor advance claims each delivery once across replicas. A crash or failed send after the claim can lose that alert. Ambiguous failures are not retried. HTTP 404 and 410 from the push service remove the device and its watches. The service worker groups notifications by match and sequence and opens the corresponding local match page.
+
+Run `npm run test:push` in `backend` with an isolated, migrated `TEST_DATABASE_URL`. The suite generates ephemeral VAPID keys, constructs encrypted requests and simulates provider responses. The frontend Playwright suite tests permission handling and dispatches synthetic events in the registered service worker. Verify live push separately with a real subscription and deployed keys.
+
 ## Innings summaries
 
 Apply the `20261227000002_innings_summary` migration before deploying the backend. Each newly completed innings creates one summary row in the final delivery transaction. The innings ID is its primary key. Earlier completed innings are not backfilled.
@@ -309,4 +319,4 @@ From `backend`, set `TEST_DATABASE_URL` to a migrated PostgreSQL test database a
 - PostgreSQL is always the source of truth. Redis is not a durable queue: every Redis-enabled instance reconciles active match sequences against PostgreSQL every two seconds, and clients replay missed rows over the existing WebSocket sequence mechanism. Redis outages must not prevent local broadcasts or database-backed replay.
 - Run exactly one demo simulator with `SIMULATOR_ENABLED=true`; set it to `false` on every replica. All replicas share PostgreSQL and the same `REDIS_URL`.
 - The chat rate limiter is currently process-local. Until distributed rate limiting is implemented, constrain chat traffic to one backend instance or accept that replicas can independently grant the per-user quota. Redis should not be used as a shared chat write store in the current implementation.
-- PWA, voice and notifications are deferred bonus features.
+- PWA and voice are deferred bonus features.

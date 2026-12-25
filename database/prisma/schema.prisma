@@ -51,6 +51,7 @@ model User {
   updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
   predictions  Prediction[]
   chatMessages ChatMessage[]
+  pushDevices  PushDevice[]
 }
 
 model Match {
@@ -72,6 +73,7 @@ model Match {
   balls          Ball[]
   predictions    Prediction[]
   chatMessages   ChatMessage[]
+  wicketAlerts   WicketAlert[]
 }
 
 model Innings {
@@ -219,4 +221,28 @@ model InningsSummary {
   source      String?
 
   @@index([availableAt])
+}
+
+model PushDevice {
+  id       String        @id @default(cuid())
+  userId   String
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint String        @unique
+  p256dh   String
+  auth     String
+  alerts   WicketAlert[]
+
+  @@index([userId])
+}
+
+model WicketAlert {
+  deviceId String
+  device   PushDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  matchId  String
+  match    Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  /// Last claimed delivery or the match cursor at opt-in.
+  cursor   Int
+
+  @@id([deviceId, matchId])
+  @@index([matchId])
 }

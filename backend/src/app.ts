@@ -1,3 +1,4 @@
+import { notificationRouter } from "./modules/notifications/routes.js";
 import cors from "cors";
 import express from "express";
 import { env } from "./config/env.js";
@@ -16,6 +17,7 @@ export const apiRouter = express.Router();
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/matches", matchRouter);
 apiRouter.use("/matches", chatRouter);
+apiRouter.use("/matches", notificationRouter);
 apiRouter.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
