@@ -14,6 +14,35 @@ import { submitPrediction } from "../predictions/submission.js";
 
 export const matchRouter = Router();
 
+matchRouter.get("/", async (_req, res) => {
+  // Read the cursor and both innings from one snapshot, including at cycle rollover.
+  const matches = await getPrisma().$transaction(async tx => {
+    const rows = await tx.match.findMany({
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+      select: {
+        id: true, title: true, status: true, homeTeamId: true, awayTeamId: true,
+        oversLimit: true, currentCycle: true, currentInnings: true, lastSeq: true,
+      },
+    });
+    if (!rows.length) return [];
+    const scores = await tx.innings.findMany({
+      where: { OR: rows.map(row => ({ matchId: row.id, cycle: row.currentCycle })) },
+      orderBy: { number: "asc" },
+      select: {
+        matchId: true, number: true, battingTeamId: true, runs: true, wickets: true, legalBalls: true,
+      },
+    });
+    const byMatch = new Map<string, typeof scores>();
+    for (const score of scores) {
+      const innings = byMatch.get(score.matchId) ?? [];
+      innings.push(score);
+      byMatch.set(score.matchId, innings);
+    }
+    return rows.map(row => ({ ...row, innings: byMatch.get(row.id) ?? [] }));
+  }, { isolationLevel: "RepeatableRead" });
+  res.set("Cache-Control", "no-store").json({ matches });
+});
+
 matchRouter.post("/:id/simulate", authenticate, requireRole("ADMIN"), async (req, res) => {
   if (typeof req.params.id !== "string" || !z.strictObject({}).optional().safeParse(req.body).success) {
     throw new ApiError(400, "INVALID_SIMULATION", "Simulation takes no input fields.");

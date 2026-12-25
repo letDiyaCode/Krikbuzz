@@ -225,3 +225,64 @@ main { padding-top: clamp(1rem, 2.6vw, 2rem); }
   .hero-actions .button { padding-inline: 1.25rem; }
   .eyebrow { font-size: .75rem; }
 }
+
+/* Account and dashboard */
+.account-chip, .close-dialog, .refresh {
+  display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 50%; font-weight: 700;
+}
+.account-chip { background: var(--mint); color: var(--midnight); }
+.close-dialog { font-size: 1.6rem; font-weight: 400; }
+.refresh { color: var(--accent); border: 1px solid var(--line); background: var(--surface); }
+.close-dialog:hover, .refresh:hover { background: var(--soft); }
+.sign-in { padding-inline: .8rem; min-height: 44px; }
+dialog {
+  margin: auto; width: min(26rem, 100% - 2rem); padding: var(--panel-pad);
+  background: var(--surface); color: var(--ink); border-radius: var(--radius-panel);
+  max-height: calc(100dvh - 2rem); overflow: auto;
+}
+dialog::backdrop { background: rgb(6 24 24 / .68); }
+body:has(dialog[open]) { overflow: hidden; }
+.account-form { display: grid; gap: .45rem; padding-top: .5rem; }
+.account-form label { margin-top: .5rem; }
+.account-form [name=password] { padding-right: 4.5rem; }
+.show-password, .account-switch, .back-link {
+  font-size: .875rem; color: var(--accent); font-weight: 650; min-height: 44px;
+}
+.show-password { position: absolute; inset: 0 0 0 auto; padding-inline: .85rem; }
+.back-link { display: inline-flex; align-items: center; margin-bottom: 1rem; }
+.hero-actions button { width: 100%; }
+.hero-copy p { overflow-wrap: anywhere; }
+.dashboard-list { margin-top: clamp(1.9rem, 3.5vw, 3rem); scroll-margin-top: 1rem; }
+#matches h1 { font-size: var(--text-heading); letter-spacing: -.045em; }
+#matches .switcher button { flex: 1 0 auto; padding-inline: .2rem; }
+.match-title, .team, .retry { display: flex; align-items: center; gap: .75rem; }
+.match-title { flex-wrap: wrap; padding: 1rem var(--panel-pad); }
+.match-title h3 { padding: 0; font-size: 1rem; }
+.match-title > :last-child { margin-left: auto; }
+.match-content { padding: var(--panel-pad); display: grid; gap: 1.25rem; align-items: center; }
+.crest {
+  flex-shrink: 0; background: var(--teal); color: white; border-radius: .4rem .4rem 55% 55%;
+  font-style: italic; font-weight: 800; text-transform: uppercase; width: 2.5rem; height: 2.75rem;
+  display: grid; place-items: center;
+}
+.team:nth-child(2) .crest { background: var(--sand); color: var(--midnight); }
+.team-score { margin-left: auto; font-size: 1.5rem; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.team-score small { display: block; text-align: right; margin-top: .25rem; font-weight: 500; font-size: .85rem; color: var(--muted); }
+.match-detail { background: var(--soft); padding: 1rem var(--panel-pad); border-radius: 0 0 var(--radius-panel) var(--radius-panel); }
+.retry { flex-wrap: wrap; justify-content: center; margin-bottom: 1rem; padding: 1rem; }
+@media (max-width: 23rem) {
+  .wordmark { font-size: 1.25rem; }
+  .wordmark svg { width: 1.75rem; }
+  .sign-in { padding-inline: .55rem; }
+}
+@media (min-width: 32rem) {
+  .hero-actions button { width: auto; }
+  #matches .switcher button { padding-inline: .85rem; }
+}
+@media (min-width: 48rem) {
+  .match-content { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: clamp(1.5rem, 4vw, 4rem); }
+  .match-content:not(:has(a)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .team strong { font-size: 1.125rem; }
+  .team-score { font-size: 1.75rem; }
+}

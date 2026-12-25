@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { test, after } from "node:test";
 
@@ -196,3 +197,33 @@ test("replay and live writes share one ordered cursor across both handoff window
     await live.promise;
     assert.deepEqual(sent, [2, 3, 4, 5, 6, 7, 8]);
   });
+
+test("public match listing isolates teams and replaces previous innings on rollover", async t => {
+  const { app } = await import("../dist/app.js");
+  const id = await fixture(t);
+  const other = await fixture(t);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  async function read() {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/matches`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const { matches } = await response.json();
+    assert.equal(matches.find(m => m.id === other).lastSeq, 0);
+    return matches.find(m => m.id === id);
+  }
+  await persistDelivery(id, delivery({ wides: 1 }));
+  for (let i = 0; i < 6; i++) await persistDelivery(id, delivery());
+  const chase = await read();
+  assert.equal(chase.lastSeq, 7);
+  assert.equal(chase.currentInnings, 2);
+  assert.deepEqual(chase.innings.map(i => [i.battingTeamId, i.runs, i.legalBalls]), [["a", 1, 6], ["b", 0, 0]]);
+  await persistDelivery(id, delivery({ batRuns: 4 }));
+  assert.equal((await read()).status, "COMPLETED");
+  await persistDelivery(id, delivery());
+  const fresh = await read();
+  assert.equal(fresh.currentCycle, 2);
+  assert.equal(fresh.lastSeq, 9);
+  assert.deepEqual(fresh.innings.map(i => i.runs), [0]);
+});

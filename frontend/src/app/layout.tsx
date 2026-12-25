@@ -5,8 +5,8 @@ import "./globals.css";
 import { Shell } from "@/components/shell";
 
 export const metadata: Metadata = {
-  title: "Krikbuzz Live | Interface preview",
-  description: "A responsive preview of the Krikbuzz Live cricket match centre.",
+  title: "Krikbuzz Live | Match dashboard",
+  description: "Browse cricket matches and follow the latest scores on Krikbuzz Live.",
 };
 export const viewport: Viewport = { viewportFit: "cover" };
 

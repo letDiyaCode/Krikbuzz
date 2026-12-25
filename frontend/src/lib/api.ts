@@ -1,0 +1,29 @@
+const origin = (process.env.NEXT_PUBLIC_API_ORIGIN || "http://localhost:4000").replace(/\/$/, "");
+
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+export async function request<T>(path: string, options: {
+  body?: object; token?: string; signal?: AbortSignal;
+} = {}): Promise<T> {
+  const { body, token, signal } = options;
+  const timeout = AbortSignal.timeout(12_000);
+  const response = await fetch(`${origin}/api${path}`, {
+    method: body ? "POST" : "GET",
+    cache: "no-store",
+    headers: {
+      ...(body && { "Content-Type": "application/json" }),
+      ...(token && { Authorization: `Bearer ${token}` }),
+    },
+    body: body && JSON.stringify(body),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    throw new ApiError(response.status, result.error?.message || "Request failed. Please try again.");
+  }
+  return result;
+}

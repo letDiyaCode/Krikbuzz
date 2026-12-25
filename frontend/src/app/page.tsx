@@ -1,6 +1,11 @@
 import { Stadium } from "@/components/stadium";
-import { Preview } from "@/components/preview";
+import { DashboardHero, MatchList } from "@/components/dashboard";
 
 export default function Home() {
-  return <Preview illustration={<Stadium />} />;
+  return (
+    <>
+      <DashboardHero><Stadium /></DashboardHero>
+      <MatchList />
+    </>
+  );
 }

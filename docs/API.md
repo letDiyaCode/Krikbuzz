@@ -30,13 +30,19 @@ Public reads include matches, balls, standings, chat history and the read-only s
 | --- | --- |
 | Health | 200 liveness, independent of Gemini availability |
 | Signup / login | 201 / 200. User contains id, name, email and role (fan or admin). Never serialize credentials or password hashes. |
-| Matches | 200 `{"matches":[{"id":"demo","cycleId":"c1","status":"live","seq":88,"innings":1,"runs":121,"wickets":3,"legalBalls":82,"runRate":8.85}]}` |
+| Matches | 200 `{"matches":[]}` with newest matches first. Each entry includes id, title, homeTeamId, awayTeamId, status, oversLimit, currentCycle, currentInnings, lastSeq and an innings array. |
 | Balls | 200. Each item uses the ball event shape below. An omitted cursor defaults to zero. An empty range returns an empty array. No implicit result cap. |
 | Predictions | 201 `{"prediction":{"id":"p1","innings":1,"over":15,"bucket":"6-10","status":"pending"}}`. One-based innings and over. Accept optional cycleId and reject stale values. When absent, resolve the current cycle under lock. |
 | Leaderboard | 200 `{"leaderboard":[{"rank":1,"userId":"u1","name":"Asha","points":13}]}`. Current cycle, descending points then ascending user ID for stable ordinal ranks. |
 | Chat | Accept `{"message":"Great shot!"}`. Return 201 with the saved chat event below. |
 | Ask | 200, including `{"answer":"That information is unavailable for this match."}` when facts are missing. Default to the active cycle and current innings unless specified. |
 | Simulate | Accept an empty body or `{}`. Advance one generated delivery under the same lock as the scheduler. Return 200 with the committed ball event. |
+
+### Match dashboard
+
+GET `/api/matches` is public and uncached. Status is `SCHEDULED`, `LIVE`, `COMPLETED` or `ABANDONED`. The response includes only the current cycle’s innings, ordered by number. Each innings contains matchId, number, battingTeamId, runs, wickets and legalBalls. All scores and lastSeq come from the same database snapshot.
+
+The frontend reads `NEXT_PUBLIC_API_ORIGIN` at build time and defaults to `http://localhost:4000`. Set the backend's `FRONTEND_ORIGIN` to the frontend origin. Dashboard summaries refresh every 15 seconds. The browser keeps the JWT in memory for client-side navigation. Reloading the page or signing out clears the session.
 
 ### Prediction submission
 
