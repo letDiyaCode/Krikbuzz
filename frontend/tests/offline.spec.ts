@@ -24,7 +24,7 @@ test("install metadata and versioned shell cache contain only public assets", as
       .flat().map(req => new URL(req.url).pathname);
     return { keys, urls, local: JSON.stringify(localStorage) };
   });
-  expect(saved.keys).toEqual(["krikbuzz-shell-v1"]);
+  expect(saved.keys).toEqual(["krikbuzz-shell-v2"]);
   expect(saved.urls.sort()).toEqual(["/icon-180.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest", "/offline.html"]);
   expect(saved.local).toContain("Mumbai vs Delhi");
   expect(saved.local).not.toMatch(/Bearer|token|fixture|Asha|example.test|Great start|commentary|strikerId/i);
@@ -69,6 +69,13 @@ test("offline fallback isolates matches and handles cleared storage", async ({ c
   await expect(page.getByText("Mumbai vs Delhi")).toHaveCount(0);
   await page.getByText("All saved matches").click();
   await expect(page.getByRole("article")).toContainText("Mumbai vs Delhi");
+  await expect(page).toHaveURL("/");
+  await page.getByRole("link", { name: "Mumbai vs Delhi" }).click();
+  await expect(page).toHaveURL("/matches/demo");
+  await expect(page.getByRole("article")).toContainText("4/0");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("link", { name: "All saved matches" })).toBeHidden();
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByRole("article")).toContainText("No scorecards saved yet");
@@ -78,12 +85,12 @@ test("activation retires obsolete shell caches without touching other storage", 
   // Load a static document first, before the React shell registers the worker.
   await page.goto("/offline.html");
   await page.evaluate(async () => {
-    await caches.open("krikbuzz-shell-v0");
+    await caches.open("krikbuzz-shell-v1");
     await caches.open("other-app");
   });
   await openMatch(page);
   await controlled(page);
-  expect((await page.evaluate(() => caches.keys())).sort()).toEqual(["krikbuzz-shell-v1", "other-app"]);
+  expect((await page.evaluate(() => caches.keys())).sort()).toEqual(["krikbuzz-shell-v2", "other-app"]);
 });
 
 test("Chrome reports an installable app in a regular profile", async ({ baseURL, channel }) => {

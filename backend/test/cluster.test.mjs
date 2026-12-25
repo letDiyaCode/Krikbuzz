@@ -1,39 +1,16 @@
 import assert from "node:assert/strict";
-import { fork, spawn } from "node:child_process";
+import { fork } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
-import { createInterface } from "node:readline";
+import { broker, freePort } from "./fixtures/redis.mjs";
 import { test } from "node:test";
 import WebSocket from "ws";
 
 if (!process.env.TEST_DATABASE_URL) throw new Error("Set TEST_DATABASE_URL to a migrated test database");
 
-// Only interrupt our own ephemeral broker. Never stop or flush a configured Redis service.
-async function broker(port) {
-  const child = spawn(process.env.REDIS_SERVER || "redis-server", [
-    "--bind", "127.0.0.1", "--port", String(port), "--save", "", "--appendonly", "no",
-  ], { stdio: ["ignore", "pipe", "inherit"] });
-  await once(child, "spawn");
-  const lines = createInterface({ input: child.stdout });
-  for await (const line of lines) {
-    if (line.includes("Ready to accept connections")) {
-      child.stdout.resume();
-      return async () => {
-        const exited = once(child, "exit");
-        child.kill("SIGTERM");
-        await exited;
-      };
-    }
-  }
-  throw new Error("Test Redis exited before accepting connections");
-}
-
 test("two backend processes with shared PostgreSQL and Redis", { timeout: 60000 }, async t => {
-  const probe = createServer().listen(0, "127.0.0.1");
-  await once(probe, "listening");
-  const port = probe.address().port;
-  await new Promise(resolve => probe.close(resolve));
+  const port = await freePort();
   Object.assign(process.env, {
     DATABASE_URL: process.env.TEST_DATABASE_URL, NODE_ENV: "test", JWT_SECRET: randomUUID(),
     REDIS_URL: `redis://127.0.0.1:${port}`,

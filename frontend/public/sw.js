@@ -1,5 +1,5 @@
 // Bump the shell version whenever the offline document or icons change.
-const shell = "krikbuzz-shell-v1";
+const shell = "krikbuzz-shell-v2";
 const assets = ["/offline.html", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil((async () => {

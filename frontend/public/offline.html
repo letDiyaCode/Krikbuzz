@@ -25,17 +25,14 @@ footer a:first-child{background:#17645c;color:white;padding:.7rem 1rem;border-ra
 <body>
 <header><div><img src="/icon-192.png" alt="" width="36" height="36">Krikbuzz</div></header>
 <main>
-<h1>Saved scorecards</h1>
+<h1 tabindex="-1">Saved scorecards</h1>
 <p role="status">Offline · These scores may be out of date.</p>
 <section id="scores" aria-label="Last known scores"></section>
 <footer><a id="retry" href="/">Try again</a><a id="all" href="/">All saved matches</a></footer>
 </main>
 <script>
-const path = location.pathname;
-const match = path.match(/^\/matches\/([A-Za-z0-9_-]+)\/?$/)?.[1];
-const target = path === "/offline.html" ? "/" : path;
-document.querySelector("#retry").href = target;
-document.querySelector("#all").hidden = !match;
+const retry = document.querySelector("#retry");
+const all = document.querySelector("#all");
 const scores = document.querySelector("#scores");
 function add(parent, tag, text) {
   const node = document.createElement(tag);
@@ -44,6 +41,10 @@ function add(parent, tag, text) {
   return node;
 }
 function render() {
+  const path = location.pathname;
+  const match = path.match(/^\/matches\/([A-Za-z0-9_-]+)\/?$/)?.[1];
+  retry.href = path === "/offline.html" ? "/" : path;
+  all.hidden = !match;
   scores.replaceChildren();
   try {
     const cards = JSON.parse(localStorage.getItem("krikbuzz:scorecards:v1") || "[]");
@@ -72,7 +73,17 @@ function render() {
 }
 render();
 window.addEventListener("storage", render);
-window.addEventListener("online", () => location.replace(target));
+// Browse saved scores without another network navigation. Only Retry needs the server.
+document.addEventListener("click", event => {
+  const link = event.target.closest("a");
+  if (!link || link === retry || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  history.pushState(null, "", link.href);
+  render();
+  document.querySelector("h1").focus();
+});
+window.addEventListener("popstate", render);
+window.addEventListener("online", () => location.replace(retry.href));
 </script>
 </body>
 </html>

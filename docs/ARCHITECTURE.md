@@ -326,6 +326,14 @@ flowchart TD
 
 From `backend`, set `TEST_DATABASE_URL` to a migrated PostgreSQL test database and run `npm run test:ai`. The suite uses local HTTP and WebSocket listeners, temporary match fixtures and a fake Gemini key. It intercepts outbound Gemini calls to simulate approvals, provider failures, invalid output and delayed responses. It does not verify live model quality or credentials.
 
+### Running the combined bonus feature test
+
+Run `npm run test:bonus` from `backend` after installing dependencies in both applications. Set `TEST_DATABASE_URL` to an isolated, migrated PostgreSQL test database with no existing alert subscriptions. Use Redis 7 on PATH or set `REDIS_SERVER` to its binary. Install Playwright Chromium or set `PLAYWRIGHT_CHANNEL=chrome` for local Chrome. Leave loopback port 4000 free. The test builds Next.js using the local API origin, so run it separately from the frontend build and rebuild for the deployment origin before releasing.
+
+One process writes a scripted over through the real engine. Another serves HTTP and WebSocket traffic to Chrome. The test checks that a wicket on the closing ball reaches the page via Redis, settles a fan's prediction, produces one three-part recap and sends one encrypted push request to a simulated provider. It feeds the payload to the registered service worker, verifies the spoken answer against the score, removes the subscription and reloads offline. A delivery during the outage must appear after reconnect. A fresh login and typed question verify that the new innings is active.
+
+The scenario substitutes browser speech and permission APIs, push transport and Gemini responses. It invokes the production worker functions directly for deterministic scheduling. Run `npm run test:cluster`, `npm run test:push`, `npm run test:ai` and the frontend `npm test` suite for outage recovery, invalid subscriptions, provider failures, installability, unsupported devices and permission denial.
+
 ## Open decisions
 
 - Confirm format and cycle policy. Proposed T20 cycles retain the demo sequence and chat, reset cycle standings and void incomplete overs.

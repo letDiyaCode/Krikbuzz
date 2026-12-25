@@ -23,6 +23,7 @@
     "test:db": "npm run build && node test/persistence.test.mjs && node test/predictions.integration.test.mjs",
     "test:ai": "npm run build && node test/ai.integration.test.mjs",
     "test:push": "npm run build && node test/push.test.mjs",
+    "test:bonus": "npm run build && node test/bonus.integration.test.mjs",
     "test:cluster": "npm run build && node test/cluster.test.mjs",
     "test:realtime": "npm run build && node test/realtime.test.mjs"
   },
