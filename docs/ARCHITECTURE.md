@@ -234,9 +234,17 @@ sequenceDiagram
   H-->>C: Next committed ball
 ```
 
-Register before reading the high-water mark. Use one serialized send queue per subscriber and perform the final buffer check and mode change without yielding. Suppress sequences already queued. On a gap, fetch the missing range before sending later balls. A periodic per-match database check repairs a lost post-commit notification even without a later ball. On process loss reconnect from client state.
+Register before reading the high-water mark. Use one serialized send queue per subscriber and perform the final buffer check and mode change without yielding. Suppress sequences already queued. On a gap, fetch the missing range before sending later balls. With Redis enabled, a batched database check every two seconds repairs a lost post-commit notification even without a later ball. On process loss reconnect from client state.
 
 Bound socket buffered bytes and replay memory. Disconnect slow consumers for cursor-based recovery. The browser ignores duplicates and requests recovery on gaps. This gives ordered, once-applied state despite transport retries. For first load use a current snapshot with its own sequence and recent feed to avoid replaying the entire demo. The mandatory history API still returns every requested later ball.
+
+### Multi-instance broadcasting and reliability checks
+
+Set the same server-only `REDIS_URL` and PostgreSQL database on every backend. Use a private Redis service dedicated to the environment and TLS (`rediss://`) in production. Leave the URL empty for single-instance operation. Set `SIMULATOR_ENABLED=true` on exactly one instance and `false` on every replica. Keep chat writes on one instance while rate limits are process-local.
+
+After commit, the writer broadcasts locally and publishes to `krikbuzz:v1:match:<id>`. Each backend uses separate publisher and subscriber connections. It subscribes while it has local viewers, ignores its own origin and forwards validated remote events only to local subscribers. Per-socket sequence checks suppress overlap with PostgreSQL replay. Redis Pub/Sub has no durable queue. Reconciliation runs during an outage and on subscriber recovery. Chat and commentary have no ball cursor and use HTTP refresh on client reconnection.
+
+Run `npm run test:cluster` from `backend` with `TEST_DATABASE_URL` pointing to a migrated test database and Redis 7 available as `redis-server` on PATH (or set `REDIS_SERVER` to the executable path). The suite starts two backend processes and a private loopback Redis server with persistence disabled. It overrides `REDIS_URL` for the test and only stops its own broker. It checks Redis forwarding separately from database catch-up, compares client deliveries to persisted rows and exercises blocked replay, duplicate publication, concurrent writes, backpressure and broker restart. Run `npm run test:realtime` with an empty `REDIS_URL` to check the single-instance path.
 
 ## Chat and AI flows
 
