@@ -295,3 +295,10 @@ body:has(dialog[open]) { overflow: hidden; }
 .standings :is(th, td):last-child { text-align: right; font-weight: 700; }
 .standings th { color: var(--muted); font-size: .8rem; }
 .own-score { background: var(--soft); color: var(--accent); font-weight: 700; }
+
+.app-notice {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: .3rem 1rem; background: var(--midnight); color: var(--ivory);
+  padding: .6rem var(--gutter); text-align: center; font-size: .875rem;
+}
+.app-notice :is(a, button) { color: var(--mint); font-weight: 650; text-decoration: underline; padding: .35rem; }

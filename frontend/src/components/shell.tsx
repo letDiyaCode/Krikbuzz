@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SessionProvider, useSession } from "./session";
 import { Icon } from "./icons";
+import { AppAvailability } from "./pwa";
 import { Container } from "./layout";
 
 function Navigation() {
@@ -51,6 +52,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           </Container>
         </header>
+        <AppAvailability />
         <main id="main" tabIndex={-1}><Container>{children}</Container></main>
       </SessionProvider>
     </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { loadMatches, saveScorecards } from "./scorecards";
 import { useChat } from "./use-chat";
 import { useEffect, useRef, useState } from "react";
 import { matchSocketUrl, request } from "./api";
@@ -44,6 +45,7 @@ export function useLiveMatch(id: string) {
       const match = applyBall(current.match, ball);
       const feed = match.currentCycle === current.match.currentCycle ? current.feed : [];
       current = { match, feed: [ball, ...feed.slice(0, RECENT - 1)] };
+      saveScorecards([match]);
       setSnapshot(current);
     }
 
@@ -57,7 +59,7 @@ export function useLiveMatch(id: string) {
       try {
         // Bootstrap once. Even after a long outage, replay every missed ball from the saved cursor.
         if (!current) {
-          const { matches } = await request<{ matches: Match[] }>("/matches", { signal });
+          const matches = await loadMatches(signal);
           if (signal.aborted) return;
           const match = matches.find(m => m.id === id);
           if (!match) {
@@ -111,8 +113,11 @@ export function useLiveMatch(id: string) {
       }
     }
 
+    const resume = () => retryNow.current?.();
+    window.addEventListener("online", resume);
     void connect();
     return () => {
+      window.removeEventListener("online", resume);
       retryNow.current = null;
       controller.abort();
       clearTimeout(retryTimer);

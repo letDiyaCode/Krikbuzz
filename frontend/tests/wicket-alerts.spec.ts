@@ -54,12 +54,11 @@ test("wicket alerts require a click, handle denied permission and unsubscribe th
 
 test("the worker tags a wicket by match and sequence and opens only local match pages", async ({ page, context }) => {
   await openMatch(page);
-  const registered = context.waitForEvent("serviceworker");
   await page.evaluate(async () => {
     await navigator.serviceWorker.register("/sw.js");
     await navigator.serviceWorker.ready;
   });
-  const worker = await registered;
+  const worker = context.serviceWorkers().find(item => item.url().endsWith("/sw.js"))!;
   const result = await worker.evaluate(async () => {
     const shown: NotificationOptions[] = [];
     const opened: string[] = [];

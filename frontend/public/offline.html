@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102C2B">
+<title>Saved scorecards | Krikbuzz</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f3e9;color:#102c2b;font:1rem/1.5 system-ui,sans-serif}
+header{background:#102c2b;color:#8edbc5;font-size:1.3rem;font-weight:800;font-style:italic}
+header div,main{margin:auto;max-width:42rem;padding:1rem}
+header div,.team,footer{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}
+h1{letter-spacing:-.04em;line-height:1.1;margin:.6rem 0}
+h2{font-size:1.1rem;margin:0 0 .75rem}
+article{background:white;border:1px solid #d8ded7;border-radius:1rem;padding:1rem;margin:1rem 0;overflow-wrap:anywhere}
+.team{padding:.6rem 0;border-top:1px solid #d8ded7;justify-content:space-between;text-transform:capitalize}
+.team b{font-variant-numeric:tabular-nums}
+small{color:#526461;display:block;margin-top:.5rem}
+p{color:#734511;font-weight:600}
+a{color:#17645c;font-weight:700}
+footer a:first-child{background:#17645c;color:white;padding:.7rem 1rem;border-radius:.65rem;text-decoration:none}
+</style>
+</head>
+<body>
+<header><div><img src="/icon-192.png" alt="" width="36" height="36">Krikbuzz</div></header>
+<main>
+<h1>Saved scorecards</h1>
+<p role="status">Offline · These scores may be out of date.</p>
+<section id="scores" aria-label="Last known scores"></section>
+<footer><a id="retry" href="/">Try again</a><a id="all" href="/">All saved matches</a></footer>
+</main>
+<script>
+const path = location.pathname;
+const match = path.match(/^\/matches\/([A-Za-z0-9_-]+)\/?$/)?.[1];
+const target = path === "/offline.html" ? "/" : path;
+document.querySelector("#retry").href = target;
+document.querySelector("#all").hidden = !match;
+const scores = document.querySelector("#scores");
+function add(parent, tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+function render() {
+  scores.replaceChildren();
+  try {
+    const cards = JSON.parse(localStorage.getItem("krikbuzz:scorecards:v1") || "[]");
+    for (const card of cards) {
+      if (!card || !/^[A-Za-z0-9_-]+$/.test(card.id) || (match && match !== card.id) ||
+          !Array.isArray(card.teams) || !Number.isFinite(card.savedAt)) continue;
+      const item = document.createElement("article");
+      const title = add(item, "h2", "");
+      add(title, "a", card.title).href = "/matches/" + card.id;
+      for (const team of card.teams) {
+        const row = add(item, "div", "");
+        row.className = "team";
+        add(row, "strong", team.team.replace(/[_-]/g, " "));
+        const balls = team.legalBalls;
+        add(row, "b", balls == null ? "Yet to bat" :
+          team.runs + "/" + team.wickets + " · " + Math.floor(balls / 6) + "." + balls % 6 + " ov");
+      }
+      add(item, "small", "Match " + card.cycle + " · " + card.oversLimit + " overs per side");
+      add(item, "small", "Saved " + new Date(card.savedAt).toLocaleString());
+      scores.append(item);
+    }
+  } catch { /* Storage may be disabled or cleared. */ }
+  if (!scores.children.length) add(scores, "article", match ?
+    "No saved scorecard for this match. Open it while connected to save a score." :
+    "No scorecards saved yet. Visit the dashboard while connected to save scores.");
+}
+render();
+window.addEventListener("storage", render);
+window.addEventListener("online", () => location.replace(target));
+</script>
+</body>
+</html>

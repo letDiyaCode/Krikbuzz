@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
-import { request } from "@/lib/api";
+import { useOffline } from "./pwa";
+import { loadMatches } from "@/lib/scorecards";
 import { Icon } from "./icons";
 import { useSession } from "./session";
 import { Badge, Button, Card, Divider, EmptyState, ErrorState, Loading } from "./ui";
@@ -41,12 +42,12 @@ function Team({ match, team }: { match: Match; team: string }) {
   );
 }
 
-function Summary({ match }: { match: Match }) {
+function Summary({ match, stale }: { match: Match; stale: boolean }) {
   return (
     <Card className="match-card">
       <div className="match-title">
-        <Badge tone={match.status === "LIVE" ? "success" : match.status === "SCHEDULED" ? "warning" : "neutral"}>
-          {statuses[match.status]}
+        <Badge tone={stale ? "warning" : match.status === "LIVE" ? "success" : match.status === "SCHEDULED" ? "warning" : "neutral"}>
+          {stale ? "Last known" : statuses[match.status]}
         </Badge>
         <h3>{match.title}</h3>
         <span className="text-sm text-muted">{match.oversLimit} overs</span>
@@ -64,6 +65,7 @@ function Summary({ match }: { match: Match }) {
 }
 
 export function MatchList({ liveOnly }: { liveOnly?: boolean }) {
+  const offline = useOffline();
   const [matches, setMatches] = useState<Match[]>();
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -76,10 +78,9 @@ export function MatchList({ liveOnly }: { liveOnly?: boolean }) {
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
       try {
-        const data = await request<{ matches: Match[] }>("/matches", { signal });
-        if (!Array.isArray(data.matches)) throw new Error("Invalid match list");
+        const data = await loadMatches(signal);
         if (signal.aborted) return;
-        setMatches(data.matches);
+        setMatches(data);
         setFailed(false);
       } catch {
         if (!signal.aborted) setFailed(true);
@@ -91,7 +92,13 @@ export function MatchList({ liveOnly }: { liveOnly?: boolean }) {
       }
     }
     void load();
-    return () => { controller.abort(); clearTimeout(timer); };
+    const resume = () => setRefresh(value => value + 1);
+    window.addEventListener("online", resume);
+    return () => {
+      window.removeEventListener("online", resume);
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [refresh]);
 
   const dashboard = !liveOnly;
@@ -128,7 +135,7 @@ export function MatchList({ liveOnly }: { liveOnly?: boolean }) {
         <EmptyState>No matches to show</EmptyState>
       </Card>}
       <div className="grid gap-4">
-        {visible?.map(match => <Summary match={match} key={match.id} />)}
+        {visible?.map(match => <Summary stale={offline || failed} match={match} key={match.id} />)}
       </div>
     </section>
   );

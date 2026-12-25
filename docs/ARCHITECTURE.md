@@ -246,9 +246,21 @@ After commit, the writer broadcasts locally and publishes to `krikbuzz:v1:match:
 
 Run `npm run test:cluster` from `backend` with `TEST_DATABASE_URL` pointing to a migrated test database and Redis 7 available as `redis-server` on PATH (or set `REDIS_SERVER` to the executable path). The suite starts two backend processes and a private loopback Redis server with persistence disabled. It overrides `REDIS_URL` for the test and only stops its own broker. It checks Redis forwarding separately from database catch-up, compares client deliveries to persisted rows and exercises blocked replay, duplicate publication, concurrent writes, backpressure and broker restart. Run `npm run test:realtime` with an empty `REDIS_URL` to check the single-instance path.
 
+## Installation and offline scorecards
+
+The Next.js manifest starts the standalone app at `/`. Serve the frontend at the origin root over HTTPS or localhost. The app offers an install button when the browser sends `beforeinstallprompt`. Browsers with their own install menu can use the manifest directly. Installation and offline access do not require login or notification permission.
+
+The service worker precaches only the offline page, app icons and manifest. Bump the shell version in `frontend/public/sw.js` when those assets change. Activation removes obsolete Krikbuzz shell caches and preserves other caches. Dashboard, live list, leaderboard and match page navigations try the network first. Network failure opens the standalone saved-scorecard view. The worker does not cache API responses, POST requests, authenticated requests or rendered application pages.
+
+Successful public match listings and contiguous delivery events update up to 32 recent scorecards in browser local storage under `krikbuzz:scorecards:v1`. Each entry contains the match ID and title, cycle, delivery sequence, over limit, team names, innings totals and local save time. A lower sequence cannot replace a newer stored score. No login data, commentary, predictions, subscriptions or chat are saved here. These public scores remain on the device across sign-out. Clearing site data removes them.
+
+Offline views show the saved time and a stale-score warning. A match without a saved score shows an empty state. When connectivity returns, the fallback reopens the requested page, the dashboard refreshes and a disconnected match resumes from its existing cursor. Browser storage restrictions or eviction can limit offline availability.
+
+Run `npm test` from `frontend` to build and test the production app. The offline suite checks Chrome installability in a temporary regular profile, cache cleanup, saved public fields, offline navigation and refresh after reconnect.
+
 ## Wicket push notifications
 
-Apply migration `20261227000003_wicket_alerts`. From `backend`, generate one persistent key pair with `npx web-push generate-vapid-keys`. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and a contact such as `VAPID_SUBJECT=mailto:admin@example.org` in the backend environment on every instance. Keep the private key out of frontend settings and version control. Leave all three empty to disable push. Serve the frontend over HTTPS or localhost. The notification worker at `/sw.js` uses the root scope and does no caching.
+Apply migration `20261227000003_wicket_alerts`. From `backend`, generate one persistent key pair with `npx web-push generate-vapid-keys`. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and a contact such as `VAPID_SUBJECT=mailto:admin@example.org` in the backend environment on every instance. Keep the private key out of frontend settings and version control. Leave all three empty to disable push. Serve the frontend over HTTPS or localhost. The root service worker at `/sw.js` handles both wicket notifications and offline navigation.
 
 Signed-in fans opt in for a specific match on a specific browser. Alerts continue across match cycles and sign-out until disabled. A device belongs to one account. Disabling the final match removes the stored endpoint and asks the browser to unsubscribe. Endpoint and encryption data are private. Only approved browser push hosts are accepted.
 
@@ -319,4 +331,4 @@ From `backend`, set `TEST_DATABASE_URL` to a migrated PostgreSQL test database a
 - PostgreSQL is always the source of truth. Redis is not a durable queue: every Redis-enabled instance reconciles active match sequences against PostgreSQL every two seconds, and clients replay missed rows over the existing WebSocket sequence mechanism. Redis outages must not prevent local broadcasts or database-backed replay.
 - Run exactly one demo simulator with `SIMULATOR_ENABLED=true`; set it to `false` on every replica. All replicas share PostgreSQL and the same `REDIS_URL`.
 - The chat rate limiter is currently process-local. Until distributed rate limiting is implemented, constrain chat traffic to one backend instance or accept that replicas can independently grant the per-user quota. Redis should not be used as a shared chat write store in the current implementation.
-- PWA and voice are deferred bonus features.
+- Voice input for Ask the Match is deferred.

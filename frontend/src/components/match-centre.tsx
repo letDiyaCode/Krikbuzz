@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { overs, statuses, teamName, type Ball, type Match } from "@/lib/match";
+import { useOffline } from "./pwa";
 import { useLiveMatch } from "@/lib/use-live-match";
 import { FanPanels } from "./fan-panels";
 import { InningsHighlights } from "./innings-highlights";
@@ -25,14 +26,14 @@ function result(match: Match) {
   return `${teamName(second.battingTeamId)} need ${runs} from ${left} ${left === 1 ? "ball" : "balls"}`;
 }
 
-function Scoreboard({ match }: { match: Match }) {
+function Scoreboard({ match, stale }: { match: Match; stale: boolean }) {
   const [first, second] = match.innings;
   const current = second ?? first;
   const rate = current?.legalBalls ? (current.runs * 6 / current.legalBalls).toFixed(2) : "—";
   return (
     <section className="scoreboard" aria-label="Scoreboard">
       <div className="board-header">
-        <span className="eyebrow"><span aria-hidden="true" />{statuses[match.status]}</span>
+        <span className="eyebrow"><span aria-hidden="true" />{stale ? "Last known score" : statuses[match.status]}</span>
         <span>{match.oversLimit} overs per side</span>
       </div>
       <div className="board-teams" aria-live="polite" aria-atomic="true">
@@ -163,7 +164,8 @@ function Overs({ feed }: { feed: Ball[] }) {
 }
 
 export function MatchCentre({ id }: { id: string }) {
-  const { snapshot, connection, retry, chat } = useLiveMatch(id);
+  const { snapshot, connection: socketState, retry, chat } = useLiveMatch(id);
+  const connection = useOffline() ? "Offline" : socketState;
   return (
     <div className="centre">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -183,7 +185,7 @@ export function MatchCentre({ id }: { id: string }) {
         <Button variant="outline" onClick={retry}>Retry now</Button>
       </Card>}
       {snapshot && <>
-        <Scoreboard match={snapshot.match} />
+        <Scoreboard match={snapshot.match} stale={connection !== "Connected"} />
         <WicketAlerts matchId={id} />
         <Predictions match={snapshot.match} latest={snapshot.feed[0]} connected={connection === "Connected"} />
         <InningsHighlights key={id} match={snapshot.match} />

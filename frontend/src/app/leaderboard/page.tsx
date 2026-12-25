@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { request } from "@/lib/api";
+import { loadMatches } from "@/lib/scorecards";
 import type { Match } from "@/lib/match";
 import { Standings } from "@/components/standings";
 import { Button, Card, EmptyState, ErrorState, Label, Loading } from "@/components/ui";
@@ -15,8 +15,8 @@ export default function Leaderboard() {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    request<{ matches: Match[] }>("/matches", { signal })
-      .then(data => { if (!signal.aborted) setMatches(data.matches); })
+    loadMatches(signal)
+      .then(data => { if (!signal.aborted) setMatches(data); })
       .catch(() => { if (!signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [retry]);
