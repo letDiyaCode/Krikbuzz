@@ -1,7 +1,7 @@
 const origin = (process.env.NEXT_PUBLIC_API_ORIGIN || "http://localhost:4000").replace(/\/$/, "");
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly retryAfter?: number) {
     super(message);
   }
 }
@@ -23,7 +23,8 @@ export async function request<T>(path: string, options: {
   });
   const result = await response.json();
   if (!response.ok) {
-    throw new ApiError(response.status, result.error?.message || "Request failed. Please try again.");
+    throw new ApiError(response.status, result.error?.message || "Request failed. Please try again.",
+      Number(response.headers.get("Retry-After")) || undefined);
   }
   return result;
 }

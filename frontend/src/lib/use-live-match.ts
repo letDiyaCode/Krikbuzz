@@ -1,5 +1,6 @@
 "use client";
 
+import { useChat } from "./use-chat";
 import { useEffect, useState } from "react";
 import { matchSocketUrl, request } from "./api";
 import { applyBall, type Ball, type Match } from "./match";
@@ -12,6 +13,7 @@ export function useLiveMatch(id: string) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [connection, setConnection] = useState<Connection>("Connecting");
   const [attempt, setAttempt] = useState(0);
+  const { merge, refresh, messages, failed } = useChat(id);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,6 +74,7 @@ export function useLiveMatch(id: string) {
           if (signal.aborted) return;
           clearTimeout(deadline);
           setConnection("Connected");
+          void refresh(signal);
           failures = 0;
           // The ball cursor cannot replay commentary saved while the socket was offline.
           if (current?.feed.some(b => !b.commentary)) {
@@ -89,6 +92,7 @@ export function useLiveMatch(id: string) {
             const event = JSON.parse(data);
             if (event.matchId !== id) return;
             if (event.type === "ball") receive(event);
+            if (event.type === "chat") merge([event]);
             if (event.type === "commentary" && typeof event.text === "string") commentary(event.ballSeq, event.text);
           } catch {
             client.close();
@@ -107,7 +111,7 @@ export function useLiveMatch(id: string) {
       clearTimeout(deadline);
       socket?.close();
     };
-  }, [id, attempt]);
+  }, [id, attempt, merge, refresh]);
 
-  return { snapshot, connection, retry: () => setAttempt(n => n + 1) };
+  return { snapshot, connection, chat: { messages, failed, refresh, merge }, retry: () => setAttempt(n => n + 1) };
 }

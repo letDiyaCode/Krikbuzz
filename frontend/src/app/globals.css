@@ -286,3 +286,12 @@ body:has(dialog[open]) { overflow: hidden; }
   .team strong { font-size: 1.125rem; }
   .team-score { font-size: 1.75rem; }
 }
+
+.hint { color: var(--muted); font-size: .825rem; line-height: 1.5; }
+.standings { padding: var(--panel-pad); }
+.standings table { width: 100%; margin-top: .85rem; font-size: .9rem; }
+.standings :is(th, td) { text-align: left; border-top: 1px solid var(--line); padding: .8rem .4rem; }
+.standings :is(th, td):nth-child(2) { overflow-wrap: anywhere; width: 100%; }
+.standings :is(th, td):last-child { text-align: right; font-weight: 700; }
+.standings th { color: var(--muted); font-size: .8rem; }
+.own-score { background: var(--soft); color: var(--accent); font-weight: 700; }

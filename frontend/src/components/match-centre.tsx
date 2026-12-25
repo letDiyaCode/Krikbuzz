@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { overs, statuses, teamName, type Ball, type Match } from "@/lib/match";
 import { useLiveMatch } from "@/lib/use-live-match";
+import { FanPanels } from "./fan-panels";
+import { Predictions } from "./predictions";
+import { SpokenCommentary } from "./spoken-commentary";
 import { Icon } from "./icons";
 import { Badge, Button, Card, Divider, EmptyState, ErrorState, Loading } from "./ui";
 
@@ -158,10 +161,13 @@ function Overs({ feed }: { feed: Ball[] }) {
 }
 
 export function MatchCentre({ id }: { id: string }) {
-  const { snapshot, connection, retry } = useLiveMatch(id);
+  const { snapshot, connection, retry, chat } = useLiveMatch(id);
   return (
     <div className="centre">
-      <Link className="back-link" href="/">← All matches</Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link className="back-link" href="/">← All matches</Link>
+        {snapshot && <SpokenCommentary feed={snapshot.feed} />}
+      </div>
       <div className="centre-heading">
         <h1>{snapshot?.match.title ?? "Match centre"}</h1>
         {connection !== "Not found" && <Badge tone={connection === "Connected" ? "success" : "warning"}>
@@ -176,10 +182,11 @@ export function MatchCentre({ id }: { id: string }) {
       </Card>}
       {snapshot && <>
         <Scoreboard match={snapshot.match} />
-        <div className="centre-panels">
+        <Predictions match={snapshot.match} latest={snapshot.feed[0]} connected={connection === "Connected"} />
+        <FanPanels match={snapshot.match} chat={chat} connected={connection === "Connected"}
+          overs={<Overs feed={snapshot.feed} />}>
           <Feed key={snapshot.match.currentCycle} feed={snapshot.feed} />
-          <Overs feed={snapshot.feed} />
-        </div>
+        </FanPanels>
       </>}
     </div>
   );
