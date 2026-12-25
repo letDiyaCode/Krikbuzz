@@ -30,6 +30,8 @@ pnpm-debug.log*
 
 # Test and coverage outputs
 coverage/
+/frontend/test-results/
+/frontend/playwright-report/
 .nyc_output/
 
 # Cache
