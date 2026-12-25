@@ -1,3 +1,4 @@
+import { startSummaryWorker } from "./modules/ai/inningsSummary.js";
 import { startCommentaryWorker } from "./modules/ai/commentary.js";
 import { createServer } from "node:http";
 import { app } from "./app.js";
@@ -9,6 +10,7 @@ import { demoSimulator } from "./engine/simulator.js";
 const server = createServer(app);
 const sockets = attachWebSocketServer(server);
 let stopping = false;
+let stopSummaries: (() => Promise<void>) | undefined;
 let stopCommentary: (() => Promise<void>) | undefined;
 
 function shutdown() {
@@ -17,7 +19,7 @@ function shutdown() {
 
   console.info("Shutting down HTTP and WebSocket servers");
   const drained = new Promise<void>(resolve => server.close(() => resolve()));
-  void Promise.all([drained, demoSimulator.stop(), stopCommentary?.()])
+  void Promise.all([drained, demoSimulator.stop(), stopCommentary?.(), stopSummaries?.()])
     .then(() => disconnectDatabase())
     .catch(() => {
       console.error("Database shutdown failed");
@@ -40,6 +42,7 @@ process.on("SIGTERM", shutdown);
 server.listen(env.port, () => {
   if (stopping) return;
   stopCommentary = startCommentaryWorker();
+  if (env.databaseUrl) stopSummaries = startSummaryWorker();
   if (!env.simulatorEnabled) console.info("Demo simulator disabled on this instance");
   else if (env.databaseUrl) demoSimulator.start();
   else console.warn("Demo simulator disabled: DATABASE_URL is missing");

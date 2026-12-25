@@ -189,3 +189,34 @@ test("the next match pick survives the final result and locks on the opening wid
   await expect(page.getByText("Predictions closed")).toBeVisible();
   await expect(saved).toHaveCount(0);
 });
+
+test("a completed innings shows three grounded highlights when the worker finishes", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.route("**/api/matches", route => route.fulfill({ json: { matches: [{
+    id: "demo", title: "Mumbai vs Delhi", homeTeamId: "mumbai", awayTeamId: "delhi",
+    status: "LIVE", currentCycle: 1, currentInnings: 2, oversLimit: 1, lastSeq: 6,
+    innings: [{ battingTeamId: "mumbai", runs: 4, wickets: 0, legalBalls: 6 },
+      { battingTeamId: "delhi", runs: 0, wickets: 0, legalBalls: 0 }],
+  }] } }));
+  let reads = 0;
+  await page.route("**/api/matches/demo/summaries", route => {
+    const ready = ++reads > 1;
+    return route.fulfill({ json: { summaries: [{
+      cycle: 1, number: 1, battingTeamId: "mumbai", runs: 4, wickets: 0,
+      status: ready ? "ready" : "pending", source: ready ? "gemini" : null,
+      highlights: ready ? [
+        { category: "batting", text: "Mumbai:1 scored 4 runs." },
+        { category: "partnership", text: "The opening pair added 4 runs." },
+        { category: "bowling", text: "Delhi:7 bowled 5 dot balls." },
+      ] : [],
+    }] } });
+  });
+  await openMatch(page);
+  const panel = page.getByRole("region", { name: "Innings highlights" });
+  await expect(panel).toContainText("Preparing highlights");
+  await panel.locator("summary").click();
+  await expect(panel).toContainText("AI highlights", { timeout: 8000 });
+  await expect(panel.getByRole("listitem")).toHaveCount(3);
+  await expect(panel).toContainText("Delhi:7 bowled 5 dot balls.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});

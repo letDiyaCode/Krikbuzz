@@ -303,3 +303,77 @@ test("wides and wickets receive separate commentary and count toward the correct
   assert.equal(await ask("Score"), "Innings 1: 1/1.");
   assert.equal(await ask("How many runs has a:1 scored?"), "Innings 1: a:1 scored 0 runs.");
 });
+
+const { processSummary } = await import("../dist/modules/ai/inningsSummary.js");
+
+test("completion queues one grounded summary, parallel workers and rollover preserve it", async t => {
+  const { matchId, add, api } = await fixture(t);
+  const started = Promise.withResolvers(), finish = Promise.withResolvers();
+  const calls = provider(t, async choices => {
+    started.resolve();
+    await finish.promise;
+    return reply(Object.fromEntries(Object.entries(choices).map(([key, options]) => [key, options[0]])));
+  });
+  await add({ batRuns: 4 });
+  await add({ byes: 2 });
+  await add({ dismissal: "RUN_OUT", dismissedPlayerId: "a:1" });
+  await add({ batRuns: 2 });
+  await add();
+  await processSummary(matchId);
+  assert.deepEqual(await api("summaries"), { summaries: [] });
+  await add();
+  assert.equal(calls.length, 0);
+  assert.equal((await api("summaries")).summaries[0].status, "pending");
+  const work = processSummary(matchId);
+  await started.promise;
+  await processSummary(matchId);
+  assert.equal(calls.length, 1);
+  // A slow provider must not hold up the chase or next cycle.
+  await add({ batRuns: 6 });
+  await add({ batRuns: 4 });
+  await add();
+  finish.resolve();
+  await work;
+  await Promise.all([processSummary(matchId), processSummary(matchId)]);
+  await processSummary(matchId);
+  assert.equal(calls.length, 2);
+  const { summaries } = await api("summaries");
+  assert.deepEqual(summaries.map(s => [s.cycle, s.number, s.status, s.source, s.highlights.length]),
+    [[1, 2, "ready", "gemini", 3], [1, 1, "ready", "gemini", 3]]);
+  const [bat, stand, spell] = summaries[1].highlights;
+  assert.match(bat.text, /a:1 scored 4 runs/);
+  assert.match(stand.text, /a:1 and a:2 put on 6 runs/);
+  assert.match(spell.text, /b:7 took 0 wickets for 6 runs/);
+});
+
+test("invalid output, timeout and provider failure retry then fall back to stored facts", async t => {
+  const { matchId, add, api } = await fixture(t);
+  const calls = provider(t, (_, attempt) => {
+    if (attempt === 1) return reply({ batting: "Invented player scored 999" });
+    if (attempt === 2) throw new DOMException("Timed out", "TimeoutError");
+    return new Response(null, { status: 503 });
+  });
+  for (let i = 0; i < 6; i++) await add();
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    await db.inningsSummary.updateMany({ where: { innings: { matchId } }, data: { availableAt: new Date(0) } });
+    await processSummary(matchId);
+    await processSummary(matchId);
+    assert.equal(calls.length, attempt);
+  }
+  const [summary] = (await api("summaries")).summaries;
+  assert.equal(summary.source, "scorecard");
+  assert.equal(summary.highlights.length, 3);
+  assert.doesNotMatch(JSON.stringify(summary), /999|Invented/);
+});
+
+test("inconsistent innings data cannot produce highlights", async t => {
+  const { matchId, add, api } = await fixture(t);
+  const calls = provider(t, () => reply("invalid"));
+  for (let i = 0; i < 6; i++) await add();
+  await db.innings.updateMany({ where: { matchId, number: 1 }, data: { runs: 1 } });
+  await processSummary(matchId);
+  assert.equal(calls.length, 0);
+  const [summary] = (await api("summaries")).summaries;
+  assert.equal(summary.status, "unavailable");
+  assert.deepEqual(summary.highlights, []);
+});

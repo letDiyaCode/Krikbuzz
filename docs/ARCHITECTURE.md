@@ -246,6 +246,14 @@ After commit, the writer broadcasts locally and publishes to `krikbuzz:v1:match:
 
 Run `npm run test:cluster` from `backend` with `TEST_DATABASE_URL` pointing to a migrated test database and Redis 7 available as `redis-server` on PATH (or set `REDIS_SERVER` to the executable path). The suite starts two backend processes and a private loopback Redis server with persistence disabled. It overrides `REDIS_URL` for the test and only stops its own broker. It checks Redis forwarding separately from database catch-up, compares client deliveries to persisted rows and exercises blocked replay, duplicate publication, concurrent writes, backpressure and broker restart. Run `npm run test:realtime` with an empty `REDIS_URL` to check the single-instance path.
 
+## Innings summaries
+
+Apply the `20261227000002_innings_summary` migration before deploying the backend. Each newly completed innings creates one summary row in the final delivery transaction. The innings ID is its primary key. Earlier completed innings are not backfilled.
+
+A background worker claims a due row with a 30-second lease and attempt counter. It checks delivery order and totals against the completed innings, then computes the highest individual score, largest partnership including extras and leading bowling performance. Run-outs do not count as bowler wickets. The worker asks Gemini for a structured choice of verified sentences and validates each sentence locally. Missing or inconsistent source data marks the recap unavailable.
+
+Failed model calls retry after five and ten seconds. After three failures, or immediately without `GEMINI_API_KEY`, the worker stores labelled scorecard highlights. The lease allows recovery after a crash. A provider request may repeat after lease expiry, but a stale worker cannot overwrite the new attempt. The match page refreshes pending results independently of the ball stream.
+
 ## Chat and AI flows
 
 Configure `GEMINI_API_KEY` only on the backend. Set `GEMINI_MODEL` to override the default `gemini-3.1-flash-lite`. Restart after changing configuration. The REST client limits concurrency to eight calls and times out requests after eight seconds.
@@ -301,4 +309,4 @@ From `backend`, set `TEST_DATABASE_URL` to a migrated PostgreSQL test database a
 - PostgreSQL is always the source of truth. Redis is not a durable queue: every Redis-enabled instance reconciles active match sequences against PostgreSQL every two seconds, and clients replay missed rows over the existing WebSocket sequence mechanism. Redis outages must not prevent local broadcasts or database-backed replay.
 - Run exactly one demo simulator with `SIMULATOR_ENABLED=true`; set it to `false` on every replica. All replicas share PostgreSQL and the same `REDIS_URL`.
 - The chat rate limiter is currently process-local. Until distributed rate limiting is implemented, constrain chat traffic to one backend instance or accept that replicas can independently grant the per-user quota. Redis should not be used as a shared chat write store in the current implementation.
-- Innings highlights, PWA, voice and notifications are deferred bonus features.
+- PWA, voice and notifications are deferred bonus features.

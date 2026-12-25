@@ -22,6 +22,12 @@ The first table preserves the supplied competition contract. **Proposed** sectio
 
 Use JSON over HTTPS and WebSocket over TLS in production. Protected HTTP requests use `Authorization: Bearer <JWT>`. Admins inherit fan permissions. Required prediction buckets are `0-5`, `6-10` and `11+`.
 
+## Innings highlights
+
+Public `GET /api/matches/:id/summaries` returns the two most recent completed innings with summary jobs, newest first across cycles. The response is `{"summaries":[]}` before a job exists. Unknown matches return 404.
+
+Each entry includes `cycle`, `number`, `battingTeamId`, `runs`, `wickets`, `status`, `source` and `highlights`. A `ready` entry has exactly three objects with `category` and `text` in batting, partnership and bowling order. The source is `gemini` for model-selected descriptions or `scorecard` for the deterministic fallback. Pending and unavailable entries have a null source and an empty list. Refresh while any entry is `pending`. An `unavailable` entry indicates incomplete or inconsistent innings data.
+
 ## Proposed HTTP details
 
 Public reads include matches, balls, standings, chat history and the read-only socket. Signup and login are public. Predictions, chat submission and questions require a fan or admin. Reject unknown input fields on writes, especially role on signup. Validate identifiers, integer ranges and nonempty strings before invoking services.

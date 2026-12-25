@@ -5,6 +5,7 @@ import { useState } from "react";
 import { overs, statuses, teamName, type Ball, type Match } from "@/lib/match";
 import { useLiveMatch } from "@/lib/use-live-match";
 import { FanPanels } from "./fan-panels";
+import { InningsHighlights } from "./innings-highlights";
 import { Predictions } from "./predictions";
 import { SpokenCommentary } from "./spoken-commentary";
 import { Icon } from "./icons";
@@ -183,6 +184,7 @@ export function MatchCentre({ id }: { id: string }) {
       {snapshot && <>
         <Scoreboard match={snapshot.match} />
         <Predictions match={snapshot.match} latest={snapshot.feed[0]} connected={connection === "Connected"} />
+        <InningsHighlights key={id} match={snapshot.match} />
         <FanPanels match={snapshot.match} chat={chat} connected={connection === "Connected"}
           overs={<Overs feed={snapshot.feed} />}>
           <Feed key={snapshot.match.currentCycle} feed={snapshot.feed} />

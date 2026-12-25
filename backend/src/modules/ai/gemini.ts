@@ -2,9 +2,9 @@ import { env } from "../../config/env.js";
 
 let active = 0;
 
-export async function generateLine(
-  instruction: string, data: unknown, options?: readonly string[],
-): Promise<string> {
+export async function generateJson(
+  instruction: string, data: unknown, responseSchema: object,
+): Promise<unknown> {
   if (!env.geminiKey || active >= 8) throw new Error("Gemini unavailable");
   active++;
   try {
@@ -17,21 +17,27 @@ export async function generateLine(
         contents: [{ role: "user", parts: [{ text: JSON.stringify(data) }] }],
         generationConfig: {
           responseMimeType: "application/json",
-          responseSchema: { type: "STRING", enum: options },
+          responseSchema,
         },
       }),
     });
     if (!response.ok) throw new Error("Gemini request failed");
     const candidate = (await response.json()).candidates?.[0];
     if (candidate?.finishReason !== "STOP") throw new Error("Incomplete Gemini response");
-    const result = JSON.parse(candidate.content.parts[0].text);
-    if (typeof result !== "string" || !result.trim() || /[\r\n]/.test(result)) throw new Error("Unexpected Gemini response");
-    return result;
+    return JSON.parse(candidate.content.parts[0].text);
   } finally {
     active--;
   }
 }
 
+
+export async function generateLine(
+  instruction: string, data: unknown, options?: readonly string[],
+): Promise<string> {
+  const result = await generateJson(instruction, data, { type: "STRING", enum: options });
+  if (typeof result !== "string" || !result.trim() || /[\r\n]/.test(result)) throw new Error("Unexpected Gemini response");
+  return result;
+}
 
 // Only exact server-provided values can become answers or moderation decisions.
 export async function choose<T extends string>(

@@ -138,3 +138,11 @@
   .centre-panels[data-panel="Feed"] .fan-card, .centre-panels:not([data-panel="Feed"]) .ball-feed { display: block; }
   .fan-card .standings { max-height: 28rem; overflow-y: auto; }
 }
+
+.innings-highlights { margin-top: 1rem; padding: var(--pad); overflow-wrap: anywhere; }
+.innings-highlights details { border-top: 1px solid var(--line); margin-top: .75rem; padding-top: .75rem; }
+.innings-highlights summary { cursor: pointer; font-weight: 650; font-size: .9rem; }
+.innings-highlights .hint { display: block; margin-left: 1rem; font-weight: 500; }
+.innings-highlights ul { display: grid; gap: .75rem; margin-top: .75rem; font-size: .875rem; }
+.innings-highlights li { border-left: 3px solid var(--accent); padding-left: .75rem; }
+.innings-highlights strong { display: block; }

@@ -131,7 +131,10 @@ function commitDelivery(
     }
     await tx.innings.update({
       where: { id: inningsId },
-      data: { ...event.scored.score, status: event.completedInnings ? "COMPLETED" : "IN_PROGRESS" },
+      data: {
+        ...event.scored.score, status: event.completedInnings ? "COMPLETED" : "IN_PROGRESS",
+        ...(event.completedInnings && { summary: { create: {} } }),
+      },
     });
     const next = event.next;
     if (next.innings.number !== state.innings.number) {

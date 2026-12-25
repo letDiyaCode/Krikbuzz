@@ -43,6 +43,24 @@ matchRouter.get("/", async (_req, res) => {
   res.set("Cache-Control", "no-store").json({ matches });
 });
 
+matchRouter.get("/:id/summaries", async (req, res) => {
+  const match = await getPrisma().match.findUnique({
+    where: { id: req.params.id },
+    select: { innings: {
+      where: { status: "COMPLETED", summary: { isNot: null } },
+      orderBy: [{ cycle: "desc" }, { number: "desc" }], take: 2,
+      select: { cycle: true, number: true, battingTeamId: true, runs: true, wickets: true,
+        summary: { select: { availableAt: true, source: true, highlights: true } } },
+    } },
+  });
+  if (!match) throw new ApiError(404, "MATCH_NOT_FOUND", "Match not found.");
+  const summaries = match.innings.map(({ summary, ...score }) => ({
+    ...score, status: summary?.availableAt ? "pending" : summary?.highlights ? "ready" : "unavailable",
+    source: summary?.source, highlights: summary?.highlights ?? [],
+  }));
+  res.set("Cache-Control", "no-store").json({ summaries });
+});
+
 matchRouter.post("/:id/simulate", authenticate, requireRole("ADMIN"), async (req, res) => {
   if (typeof req.params.id !== "string" || !z.strictObject({}).optional().safeParse(req.body).success) {
     throw new ApiError(400, "INVALID_SIMULATION", "Simulation takes no input fields.");

@@ -89,6 +89,7 @@ model Innings {
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
   balls         Ball[]
+  summary       InningsSummary?
   predictions   Prediction[]
 
   // Resolve the current innings and allow numbering to restart each cycle.
@@ -206,4 +207,16 @@ model Commentary {
 
   // Find due work without scanning completed commentary.
   @@index([status, availableAt])
+}
+
+model InningsSummary {
+  inningsId   String    @id
+  innings     Innings   @relation(fields: [inningsId], references: [id], onDelete: Cascade)
+  /// Next retry or lease expiry. Null after completion or invalid source data.
+  availableAt DateTime? @default(now()) @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  highlights  Json?
+  source      String?
+
+  @@index([availableAt])
 }
