@@ -4,6 +4,7 @@ import { SportScore, type Format } from "./sportscore";
 import { useEffect, useState } from "react";
 import { Stadium } from "./stadium";
 import { Icon } from "./icons";
+import { LocalMatches } from "./local-matches";
 
 export function MatchList({ liveOnly = false }: { liveOnly?: boolean }) {
   const [refresh, setRefresh] = useState(0);
@@ -37,6 +38,7 @@ export function MatchList({ liveOnly = false }: { liveOnly?: boolean }) {
         </div>}
       </div>
       <SportScore refresh={refresh} filter={filter} livePage={liveOnly} format={format} onFormat={setFormat} />
+      <LocalMatches liveOnly={liveOnly} />
     </section>
   );
 }

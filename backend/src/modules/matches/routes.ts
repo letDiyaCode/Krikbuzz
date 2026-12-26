@@ -14,10 +14,55 @@ import { submitPrediction } from "../predictions/submission.js";
 
 export const matchRouter = Router();
 
+const createMatchBody = z.strictObject({
+  title: z.string().trim().min(1).max(100).regex(/^[^\x00-\x1f\x7f]+$/),
+  homeTeamId: z.string().trim().min(1).max(100).regex(/^[^\x00-\x1f\x7f]+$/),
+  awayTeamId: z.string().trim().min(1).max(100).regex(/^[^\x00-\x1f\x7f]+$/),
+  oversLimit: z.number().int().min(1).max(50),
+}).refine(value => value.homeTeamId.toLowerCase() !== value.awayTeamId.toLowerCase(), {
+  path: ["awayTeamId"],
+});
+
+matchRouter.get("/admin", authenticate, requireRole("ADMIN"), async (_req, res) => {
+  const matches = await getPrisma().match.findMany({
+    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+    select: {
+      id: true, title: true, status: true, homeTeamId: true, awayTeamId: true,
+      oversLimit: true, archivedAt: true, createdAt: true,
+    },
+  });
+  res.set("Cache-Control", "no-store").json({ matches });
+});
+
+matchRouter.post("/", authenticate, requireRole("ADMIN"), async (req, res) => {
+  const input = createMatchBody.safeParse(req.body);
+  if (!input.success) {
+    throw new ApiError(400, "INVALID_MATCH", "Provide a title, two different teams, and an overs limit from 1 to 50.");
+  }
+  const { title, homeTeamId, awayTeamId, oversLimit } = input.data;
+  const match = await getPrisma().match.create({
+    data: {
+      title, homeTeamId, awayTeamId, oversLimit, status: "LIVE",
+      innings: {
+        create: {
+          number: 1, battingTeamId: homeTeamId, bowlingTeamId: awayTeamId,
+          status: "IN_PROGRESS",
+        },
+      },
+    },
+    select: {
+      id: true, title: true, status: true, homeTeamId: true, awayTeamId: true,
+      oversLimit: true, archivedAt: true, createdAt: true,
+    },
+  });
+  res.set("Cache-Control", "no-store").status(201).json({ match });
+});
+
 matchRouter.get("/", async (_req, res) => {
   // Read the cursor and both innings from one snapshot, including at cycle rollover.
   const matches = await getPrisma().$transaction(async tx => {
     const rows = await tx.match.findMany({
+      where: { archivedAt: null },
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       select: {
         id: true, title: true, status: true, homeTeamId: true, awayTeamId: true,
@@ -41,6 +86,22 @@ matchRouter.get("/", async (_req, res) => {
     return rows.map(row => ({ ...row, innings: byMatch.get(row.id) ?? [] }));
   }, { isolationLevel: "RepeatableRead" });
   res.set("Cache-Control", "no-store").json({ matches });
+});
+
+matchRouter.delete("/:id", authenticate, requireRole("ADMIN"), async (req, res) => {
+  const id = req.params.id;
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) {
+    throw new ApiError(400, "INVALID_MATCH_ID", "Invalid match identifier.");
+  }
+  const result = await getPrisma().match.updateMany({
+    where: { id, archivedAt: null },
+    data: { archivedAt: new Date() },
+  });
+  if (!result.count) throw new ApiError(404, "MATCH_NOT_FOUND", "Match not found.");
+  const match = await getPrisma().match.findUniqueOrThrow({
+    where: { id }, select: { id: true, archivedAt: true },
+  });
+  res.set("Cache-Control", "no-store").json({ match });
 });
 
 matchRouter.get("/:id/summaries", async (req, res) => {

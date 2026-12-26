@@ -10,6 +10,7 @@ import { InningsHighlights } from "./innings-highlights";
 import { Predictions } from "./predictions";
 import { WicketAlerts } from "./wicket-alerts";
 import { SpokenCommentary } from "./spoken-commentary";
+import { AdminSimulation } from "./admin-controls";
 import { Icon } from "./icons";
 import { Badge, Button, Card, Divider, EmptyState, ErrorState, Loading } from "./ui";
 
@@ -186,6 +187,7 @@ export function MatchCentre({ id }: { id: string }) {
       </Card>}
       {snapshot && <>
         <Scoreboard match={snapshot.match} stale={connection !== "Connected"} />
+        <AdminSimulation matchId={id} connected={connection === "Connected"} />
         <WicketAlerts matchId={id} />
         <Predictions match={snapshot.match} latest={snapshot.feed[0]} connected={connection === "Connected"} />
         <InningsHighlights key={id} match={snapshot.match} />

@@ -10,11 +10,13 @@ import { Container } from "./layout";
 
 function Navigation() {
   const path = usePathname();
+  const { session } = useSession();
   return (
     <nav aria-label="Main navigation">
       <Link href="/" aria-current={path === "/" ? "page" : undefined}><Icon name="dashboard" />Dashboard</Link>
       <Link href="/live" aria-current={path === "/live" || path.startsWith("/matches/") ? "page" : undefined}><Icon name="live" />Live matches</Link>
       <Link href="/leaderboard" aria-current={path === "/leaderboard" ? "page" : undefined}><Icon name="trophy" />Leaderboard</Link>
+      {session?.user.role === "ADMIN" && <Link href="/admin" aria-current={path === "/admin" ? "page" : undefined}>Admin</Link>}
     </nav>
   );
 }

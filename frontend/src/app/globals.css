@@ -64,6 +64,11 @@
   --warning: var(--sand);
   --danger: #ffa8aa;
 }
+[data-theme="dark"] .format-options [aria-pressed="true"] {
+  background: var(--mint);
+  border-color: var(--mint);
+  color: var(--midnight);
+}
 
 @layer base {
   body { font-family: var(--font-sans); background: var(--midnight); -webkit-font-smoothing: antialiased; }

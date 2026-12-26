@@ -7,12 +7,12 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: string, options: {
-  body?: object; token?: string; signal?: AbortSignal;
+  body?: object; token?: string; signal?: AbortSignal; method?: "GET" | "POST" | "DELETE";
 } = {}): Promise<T> {
-  const { body, token, signal } = options;
+  const { body, token, signal, method } = options;
   const timeout = AbortSignal.timeout(12_000);
   const response = await fetch(`${origin}/api${path}`, {
-    method: body ? "POST" : "GET",
+    method: method ?? (body ? "POST" : "GET"),
     cache: "no-store",
     headers: {
       ...(body && { "Content-Type": "application/json" }),
