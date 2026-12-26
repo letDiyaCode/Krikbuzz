@@ -14,7 +14,7 @@ export function useLiveMatch(id: string) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [connection, setConnection] = useState<Connection>("Connecting");
   const retryNow = useRef<(() => void) | null>(null);
-  const { merge, refresh, messages, failed } = useChat(id);
+  const { path, merge, refresh, messages, failed } = useChat(id);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -126,5 +126,5 @@ export function useLiveMatch(id: string) {
     };
   }, [id, merge, refresh]);
 
-  return { snapshot, connection, chat: { messages, failed, refresh, merge }, retry: () => retryNow.current?.() };
+  return { snapshot, connection, chat: { id, path, messages, failed, refresh, merge }, retry: () => retryNow.current?.() };
 }

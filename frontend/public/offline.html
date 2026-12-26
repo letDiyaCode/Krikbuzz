@@ -28,7 +28,7 @@ footer a:first-child{background:#17645c;color:white;padding:.7rem 1rem;border-ra
 <h1 tabindex="-1">Saved scorecards</h1>
 <p role="status">Offline · These scores may be out of date.</p>
 <section id="scores" aria-label="Last known scores"></section>
-<footer><a id="retry" href="/">Try again</a><a id="all" href="/">All saved matches</a></footer>
+<footer><a id="retry" href="/">Try again</a><a id="all" href="/">All saved matches</a><a href="https://sportscore.com/">Powered by SportScore</a></footer>
 </main>
 <script>
 const retry = document.querySelector("#retry");
@@ -42,27 +42,29 @@ function add(parent, tag, text) {
 }
 function render() {
   const path = location.pathname;
-  const match = path.match(/^\/matches\/([A-Za-z0-9_-]+)\/?$/)?.[1];
+  const match = path.match(/^\/matches\/(?:sportscore\/)?([A-Za-z0-9_-]+)\/?$/)?.[1];
   retry.href = path === "/offline.html" ? "/" : path;
   all.hidden = !match;
   scores.replaceChildren();
   try {
     const cards = JSON.parse(localStorage.getItem("krikbuzz:scorecards:v1") || "[]");
-    for (const card of cards) {
-      if (!card || !/^[A-Za-z0-9_-]+$/.test(card.id) || (match && match !== card.id) ||
+    const real = JSON.parse(localStorage.getItem("krikbuzz:sportscore:cards:v1") || "[]");
+    for (const card of [...real, ...cards]) {
+      if (!card || card.id === "demo" || !/^[A-Za-z0-9_-]+$/.test(card.id) || (match && match !== card.id) ||
           !Array.isArray(card.teams) || !Number.isFinite(card.savedAt)) continue;
       const item = document.createElement("article");
       const title = add(item, "h2", "");
-      add(title, "a", card.title).href = "/matches/" + card.id;
+      add(title, "a", card.title).href = (card.sportscore ? "/matches/sportscore/" : "/matches/") + card.id;
       for (const team of card.teams) {
         const row = add(item, "div", "");
         row.className = "team";
         add(row, "strong", team.team.replace(/[_-]/g, " "));
         const balls = team.legalBalls;
-        add(row, "b", balls == null ? "Yet to bat" :
+        add(row, "b", card.sportscore ? team.score : balls == null ? "Yet to bat" :
           team.runs + "/" + team.wickets + " · " + Math.floor(balls / 6) + "." + balls % 6 + " ov");
       }
-      add(item, "small", "Match " + card.cycle + " · " + card.oversLimit + " overs per side");
+      if (card.sportscore) add(item, "small", card.competition);
+      else add(item, "small", "Match " + card.cycle + " · " + card.oversLimit + " overs per side");
       add(item, "small", "Saved " + new Date(card.savedAt).toLocaleString());
       scores.append(item);
     }
@@ -76,7 +78,7 @@ window.addEventListener("storage", render);
 // Browse saved scores without another network navigation. Only Retry needs the server.
 document.addEventListener("click", event => {
   const link = event.target.closest("a");
-  if (!link || link === retry || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  if (!link || link.origin !== location.origin || link === retry || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   history.pushState(null, "", link.href);
   render();

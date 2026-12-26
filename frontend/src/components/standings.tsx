@@ -7,9 +7,12 @@ import { Button, EmptyState, ErrorState, Loading } from "./ui";
 
 type Ranking = { rank: number; userId: string; name: string; points: number };
 
-export function Standings({ id, revision }: { id: string; revision?: string }) {
+export function Standings({ id, revision, real = false, completed = false }: {
+  id: string; revision?: string; real?: boolean; completed?: boolean;
+ }) {
   const { session } = useSession();
   const [rows, setRows] = useState<Ranking[]>();
+  const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
 
@@ -19,9 +22,10 @@ export function Standings({ id, revision }: { id: string; revision?: string }) {
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
       try {
-        const result = await request<{ leaderboard: Ranking[] }>(
-          `/matches/${encodeURIComponent(id)}/leaderboard`, { signal });
+        const result = await request<{ leaderboard: Ranking[]; waiting?: boolean }>(
+          `/${real ? "sportscore" : "matches"}/${encodeURIComponent(id)}/leaderboard`, { signal });
         if (!signal.aborted) {
+          setWaiting(!!result.waiting);
           setRows(result.leaderboard);
           setFailed(false);
         }
@@ -32,13 +36,18 @@ export function Standings({ id, revision }: { id: string; revision?: string }) {
     }
     void load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [id, revision, retry]);
+  }, [id, revision, retry, real]);
 
+  const empty = waiting ? "Picks received. Waiting for verified results."
+    : completed ? "No fans submitted predictions for this match before it ended."
+    : real ? "No verified prediction scores yet" : "No scored predictions yet";
   return (
     <div className="standings">
-      <p className="hint">Exact pick +10 · Adjacent pick +3 · Other picks 0</p>
+      {real && <h2 className="mb-2 font-bold">Fan prediction rankings</h2>}
+      {(!completed || !!rows?.length) && <p className="hint">Exact pick +10 · Adjacent pick +3 · Other picks 0</p>}
+      {waiting && !!rows?.length && <p className="hint">Unverified overs are excluded until SportScore confirms the totals.</p>}
       {failed ? <ErrorState>Standings unavailable <Button variant="outline" onClick={() => setRetry(retry + 1)}>Retry</Button></ErrorState>
-        : !rows ? <Loading /> : !rows.length ? <EmptyState>No scored predictions yet</EmptyState>
+        : !rows ? <Loading /> : !rows.length ? <EmptyState>{empty}</EmptyState>
         : <table>
           <caption className="sr-only">Prediction leaderboard</caption>
           <thead><tr><th>Rank</th><th>Fan</th><th>Points</th></tr></thead>

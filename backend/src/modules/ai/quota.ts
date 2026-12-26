@@ -59,7 +59,7 @@ export async function reserveGeminiRequest(
   return db.$transaction(async tx => {
     // Serialize quota reservations across all backend instances.
     await tx.$queryRaw`
-      SELECT pg_advisory_xact_lock(741852963)
+      SELECT 1 AS locked FROM pg_advisory_xact_lock(741852963)
     `;
 
     // Keep the request ledger small.

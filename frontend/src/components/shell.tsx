@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SessionProvider, useSession } from "./session";
 import { Icon } from "./icons";
-import { AppAvailability } from "./pwa";
+import { AppAvailability, useAppAvailability } from "./pwa";
 import { Container } from "./layout";
 
 function Navigation() {
@@ -29,6 +29,7 @@ function AccountButton() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  const { offline, failed, promptInstall } = useAppAvailability();
   const [dark, setDark] = useState(false);
   return (
     <div className="shell" data-theme={dark ? "dark" : "light"}>
@@ -46,13 +47,15 @@ export function Shell({ children }: { children: ReactNode }) {
               <Navigation />
               <div className="flex items-center gap-2 sm:gap-4">
                 <AccountButton />
+                {promptInstall && <button type="button" className="theme install-app" aria-label="Install Krikbuzz"
+                  title="Install Krikbuzz" onClick={promptInstall}><Icon name="install" size={21} /></button>}
                 <button className="theme" aria-label={dark ? "Use light theme" : "Use dark theme"}
                   onClick={() => setDark(!dark)}><Icon name={dark ? "sun" : "moon"} size={21} /></button>
               </div>
             </div>
           </Container>
         </header>
-        <AppAvailability />
+        <AppAvailability offline={offline} failed={failed} />
         <main id="main" tabIndex={-1}><Container>{children}</Container></main>
       </SessionProvider>
     </div>

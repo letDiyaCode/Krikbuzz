@@ -30,8 +30,21 @@ export function Predictions({ match, latest, connected }: { match: Match; latest
   );
 }
 
+export function SportScorePick({ id, innings, over, team }: {
+  id: string; innings: number; over: number; team: string;
+}) {
+  const { session } = useSession();
+  return <Card className="prediction">
+    <div>
+      <h2><Icon name="target" />Predict over {over}</h2>
+      <p className="hint">{team} · Innings {innings} · Runs including extras</p>
+    </div>
+    <Pick key={`${session?.user.id}-${id}-${innings}-${over}`} matchId={id} innings={innings} over={over} connected />
+  </Card>;
+}
+
 function Pick({ matchId, cycle, innings, over, connected }: {
-  matchId: string; cycle: number; innings: number; over: number; connected: boolean;
+  matchId: string; cycle?: number; innings: number; over: number; connected: boolean;
 }) {
   const { session, open } = useSession();
   const [choice, setChoice] = useState("");
@@ -45,9 +58,9 @@ function Pick({ matchId, cycle, innings, over, connected }: {
     setBusy(true);
     setError("");
     try {
-      await request(`/matches/${encodeURIComponent(matchId)}/predictions`, {
+      await request(`/${cycle == null ? "sportscore" : "matches"}/${encodeURIComponent(matchId)}/predictions`, {
         token: session.token,
-        body: { cycleId: `c${cycle}`, innings, over, bucket: choice },
+        body: { cycleId: cycle == null ? undefined : `c${cycle}`, innings, over, bucket: choice },
       });
       setLocked(`Prediction saved · ${choice} runs`);
     } catch (err) {

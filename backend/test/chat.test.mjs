@@ -85,3 +85,14 @@ test("simultaneous callers cannot consume more than five slots", async () => {
   assert.equal(results.filter(result => result.status === "fulfilled").length, 5);
   assert.equal(results.filter(result => result.reason instanceof ChatRateLimitError).length, 25);
 });
+
+test("only exact quick replies can skip moderation", async () => {
+  const { requireApproval } = await import("../dist/modules/chat/moderation.js");
+  const reject = async () => "rejected";
+  for (const reply of ["hello", "Hi", "Great shot!", "Well bowled!", "What a catch!", "👏"]) {
+    await requireApproval(reply, reject);
+  }
+  for (const message of ["hello idiot", "Hello\u200b", "Great shot! https://example.com"]) {
+    await assert.rejects(requireApproval(message, reject), { code: "CHAT_MESSAGE_REJECTED" });
+  }
+});

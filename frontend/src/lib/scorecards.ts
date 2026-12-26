@@ -37,6 +37,7 @@ export function saveScorecards(matches: Match[]) {
 export async function loadMatches(signal: AbortSignal) {
   const { matches } = await request<{ matches: Match[] }>("/matches", { signal });
   if (!Array.isArray(matches)) throw new Error("Invalid match list");
-  if (!signal.aborted) saveScorecards(matches);
-  return matches;
+  const visible = matches.filter(match => match.id !== "demo");
+  if (!signal.aborted) saveScorecards(visible);
+  return visible;
 }

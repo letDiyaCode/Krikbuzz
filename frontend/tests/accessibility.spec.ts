@@ -18,7 +18,7 @@ for (const width of [320, 1280]) {
     test("dashboard, authentication dialogs and standings in both themes", async ({ page }) => {
       test.setTimeout(60_000);
       await page.goto("/");
-      await expect(page.getByText("Mumbai vs Delhi")).toBeVisible();
+      await expect(page.getByText("Test Series Australia vs New Zealand")).toBeVisible();
       for (const theme of ["light", "dark"]) {
         if (theme === "dark") await button(page, "Use dark theme").click();
         await audit(page, theme + " dashboard");
@@ -33,7 +33,7 @@ for (const width of [320, 1280]) {
         await expect(page.getByRole("table")).toBeVisible();
         await audit(page, theme + " standings");
         await page.getByRole("link", { name: "Dashboard", exact: true }).click();
-        await expect(page.getByText("Mumbai vs Delhi")).toBeVisible();
+        await expect(page.getByText("Test Series Australia vs New Zealand")).toBeVisible();
       }
     });
 
@@ -62,7 +62,7 @@ for (const width of [320, 1280]) {
 
 test("keyboard skip link, reduced motion, dialog focus and Escape", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByText("Mumbai vs Delhi")).toBeVisible();
+  await expect(page.getByText("Test Series Australia vs New Zealand")).toBeVisible();
   await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "Skip to content" });
   await expect(skip).toBeFocused();
@@ -71,14 +71,14 @@ test("keyboard skip link, reduced motion, dialog focus and Escape", async ({ pag
   await expect(page.locator("html")).toHaveCSS("scroll-behavior", "auto");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("main")).toBeFocused();
-  const trigger = button(page, "Create account");
+  const trigger = button(page, "Sign in");
   await trigger.focus();
   await page.keyboard.press("Enter");
-  const dialog = page.getByRole("dialog", { name: "Create account" });
+  const dialog = page.getByRole("dialog", { name: "Sign in" });
   await expect(dialog).toBeVisible();
   await expect(button(page, "Close")).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.getByLabel("Display name")).toBeFocused();
+  await expect(page.getByLabel("Email")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(trigger).toBeFocused();

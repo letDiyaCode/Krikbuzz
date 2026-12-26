@@ -12,7 +12,7 @@ import { Button, Card, EmptyState, ErrorState, Input, Label, Loading } from "./u
 
 type Chat = ReturnType<typeof useChat>;
 
-function ChatComposer({ id, chat, token }: { id: string; chat: Chat; token: string }) {
+function ChatComposer({ chat, token }: { chat: Chat; token: string }) {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -32,7 +32,7 @@ function ChatComposer({ id, chat, token }: { id: string; chat: Chat; token: stri
     setBusy(true);
     setError("");
     try {
-      const saved = await request<Message>(`/matches/${encodeURIComponent(id)}/chat`, { token, body: { message } });
+      const saved = await request<Message>(`${chat.path}/chat`, { token, body: { message } });
       chat.merge([saved]);
       setDraft("");
     } catch (err) {
@@ -45,6 +45,13 @@ function ChatComposer({ id, chat, token }: { id: string; chat: Chat; token: stri
 
   return (
     <form className="composer" onSubmit={send}>
+      <div role="group" aria-label="Quick replies" className="flex flex-wrap gap-2">
+        {["Hello", "Great shot!", "Well bowled!", "What a catch!", "👏"].map(reply =>
+          <button key={reply} type="button" className="rounded-full border border-line px-3 py-1 text-sm"
+            disabled={busy} onClick={() => { setDraft(reply); setError(""); }}>
+            {reply}
+          </button>)}
+      </div>
       <Label htmlFor="chat-text" className="sr-only">Chat message</Label>
       <div className="flex gap-2">
         <Input id="chat-text" placeholder="Write a message…" value={draft} readOnly={busy}
@@ -62,7 +69,7 @@ function ChatComposer({ id, chat, token }: { id: string; chat: Chat; token: stri
   );
 }
 
-function FanChat({ id, chat, visible }: { id: string; chat: Chat; visible: boolean }) {
+function FanChat({ chat, visible }: { chat: Chat; visible: boolean }) {
   const { session, open } = useSession();
   const log = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -89,12 +96,12 @@ function FanChat({ id, chat, visible }: { id: string; chat: Chat; visible: boole
         <p>{item.message}</p>
       </article>)}
     </div>
-    {session ? <ChatComposer key={session.user.id} token={session.token} id={id} chat={chat} /> :
+    {session ? <ChatComposer key={session.user.id} token={session.token} chat={chat} /> :
       <Button className="m-4" onClick={() => open("login")}>Sign in to chat</Button>}
   </>;
 }
 
-function Ask({ id, visible }: { id: string; visible: boolean }) {
+function Ask({ path, visible }: { path: string; visible: boolean }) {
   const { session, open } = useSession();
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
@@ -118,7 +125,7 @@ function Ask({ id, visible }: { id: string; visible: boolean }) {
     setBusy(true);
     setAnswer("");
     try {
-      const result = await request<{ answer: string }>(`/matches/${encodeURIComponent(id)}/ask`, {
+      const result = await request<{ answer: string }>(`${path}/ask`, {
         token: session.token, body: { question: question.trim() },
       });
       setAnswer(result.answer);
@@ -136,7 +143,7 @@ function Ask({ id, visible }: { id: string; visible: boolean }) {
   }
   return <form className="ask" onSubmit={ask}>
     <Label htmlFor="question">Ask the Match</Label>
-    <p className="hint">Ask about scores, wickets, run rate or a batter’s runs. For a player, use an ID such as mumbai:1.</p>
+    <p className="hint">{path.startsWith("/sportscore/") ? "Ask about scores, wickets, run rates or the top scorer." : "Ask about scores, wickets, run rate or a batter’s runs. For a player, use an ID such as mumbai:1."}</p>
     <div className="suggestions">
       {["Who is the top scorer?", "What is the run rate?", "How many wickets have fallen?"].map(prompt =>
         <button key={prompt} type="button" disabled={busy} onClick={() => edit(prompt)}>{prompt}</button>)}
@@ -166,14 +173,14 @@ function Ask({ id, visible }: { id: string; visible: boolean }) {
 
 const panels = [["Chat", "chat"], ["Ask AI", "ask"], ["Ranks", "trophy"]] as const;
 
-export function FanPanels({ match, chat, connected, children, overs }: {
-  match: Match; chat: Chat; connected: boolean; children: ReactNode; overs: ReactNode;
+export function FanPanels({ match, chat, connected, children, overs, missingCoverage }: {
+  missingCoverage?: boolean; match?: Match; chat: Chat; connected: boolean; children: ReactNode; overs?: ReactNode;
 }) {
   const [tab, setTab] = useState<"Feed" | typeof panels[number][0]>("Feed");
   const active = tab === "Feed" ? "Chat" : tab;
   const { session } = useSession();
-  const completed = match.innings.map(i => Math.floor(i.legalBalls / 6)).join("-");
-  const revision = `${match.currentCycle}-${completed}-${connected}`;
+  const completed = match?.innings.map(i => Math.floor(i.legalBalls / 6)).join("-");
+  const revision = `${match?.currentCycle}-${completed}-${connected}`;
   return (
     <div className="centre-panels" data-panel={tab}>
       {[true, false].map(mobile => (
@@ -190,13 +197,15 @@ export function FanPanels({ match, chat, connected, children, overs }: {
       {children}
       <Card className="fan-card">
         <div hidden={active !== "Chat"}>
-          <FanChat id={match.id} chat={chat} visible={tab === "Chat"} />
+          <FanChat chat={chat} visible={tab === "Chat"} />
         </div>
         <div hidden={active !== "Ask AI"}>
-          <Ask visible={active === "Ask AI"} key={`${session?.user.id}-${match.currentCycle}`} id={match.id} />
+          <Ask visible={active === "Ask AI"} key={`${session?.user.id}-${match?.currentCycle}`} path={chat.path} />
         </div>
         <div hidden={active !== "Ranks"}>
-          <Standings id={match.id} key={match.currentCycle} revision={revision} />
+          {missingCoverage && <p className="hint p-4">Over predictions are closed because SportScore has no ball-by-ball data for this innings.</p>}
+          {match ? <Standings id={match.id} key={match.currentCycle} revision={revision} /> :
+            <Standings id={chat.id} real />}
         </div>
       </Card>
       {overs}

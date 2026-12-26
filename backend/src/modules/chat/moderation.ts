@@ -40,11 +40,16 @@ const geminiModerator: ChatModerator = async message => {
   return verdictSchema.parse(result).verdict;
 };
 
-const configuredModerator = env.nodeEnv === "test" ? localModerator
+// Only exact, pre-reviewed phrases can skip the external provider.
+const quickMessages = new Set(["hello", "hi", "great shot!", "well bowled!", "what a catch!", "👏"]);
+
+const configuredModerator = env.nodeEnv === "test" ||
+  (env.nodeEnv === "development" && process.env.CHAT_MODERATION === "local") ? localModerator
   : env.geminiKey ? geminiModerator
   : env.nodeEnv === "development" ? localModerator : undefined;
 
 export async function requireApproval(message: string, moderate: ChatModerator | undefined = configuredModerator) {
+  if (quickMessages.has(message.toLowerCase())) return;
   let verdict;
   try {
     verdict = await moderate?.(message);

@@ -2,9 +2,9 @@ import { button, expect, openMatch, signIn, test } from "./fixtures";
 
 test("wicket alerts require a click, handle denied permission and unsubscribe the final match", async ({ page }) => {
   const actions: string[] = [];
-  await page.route("**/api/matches/demo/wicket-alerts/key", route =>
+  await page.route("**/api/matches/engine-test/wicket-alerts/key", route =>
     route.fulfill({ json: { publicKey: "B" + "A".repeat(86) } }));
-  await page.route("**/api/matches/demo/wicket-alerts", route => {
+  await page.route("**/api/matches/engine-test/wicket-alerts", route => {
     const req = route.request();
     expect(req.headers().authorization).toContain("Bearer ");
     const { action, subscription } = req.postDataJSON();
@@ -71,7 +71,7 @@ test("the worker tags a wicket by match and sequence and opens only local match 
     scope.clients.openWindow = async url => { opened.push(url); };
     const tasks: Promise<unknown>[] = [];
     const waitUntil = (task: Promise<unknown>) => tasks.push(task);
-    const wicket = { matchId: "demo", seq: 7, title: "Wicket", body: "Bowled" };
+    const wicket = { matchId: "engine-test", seq: 7, title: "Wicket", body: "Bowled" };
     dispatchEvent(Object.assign(new Event("push"), { waitUntil, data: { json: () => wicket } }));
     for (const data of [shown[0].data, { matchId: "../account" }]) {
       const notification = { data, close() {} };
@@ -80,6 +80,6 @@ test("the worker tags a wicket by match and sequence and opens only local match 
     await Promise.all(tasks);
     return { shown, opened };
   });
-  expect(result.shown).toEqual([{ body: "Bowled", tag: "wicket-demo-7", data: { matchId: "demo" } }]);
+  expect(result.shown).toEqual([{ body: "Bowled", tag: "wicket-engine-test-7", data: { matchId: "engine-test" } }]);
   expect(result.opened).toEqual([page.url()]);
 });

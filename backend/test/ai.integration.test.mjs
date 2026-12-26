@@ -129,14 +129,14 @@ test("moderation precedes storage and broadcast, rejected attempts consume quota
   assert.deepEqual((await receive(2)).map(event => event.type), ["chat", "ball"]);
 });
 
-test("a transient Gemini error retries only moderation and sends hello exactly once", async t => {
+test("a transient Gemini error retries only moderation and sends a custom message exactly once", async t => {
   const calls = provider(t, (_, attempt) => attempt === 1 ? new Response(null, { status: 503 })
     : Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [
       { thought: true, text: "internal" }, { text: '{"verdict":' }, { text: '"approved"}' },
     ] } }] }));
   const { api, connect, add } = await fixture(t);
   const receive = await connect();
-  const saved = await api("chat", { message: "hello" }, 201);
+  const saved = await api("chat", { message: "Interesting field placement" }, 201);
   assert.equal(calls.length, 2);
   assert.equal(calls[0].init.signal, calls[1].init.signal);
   await add();
@@ -165,7 +165,7 @@ test("timeouts, blocked candidates and malformed verdicts fail closed", async t 
   const { api, matchId, add, connect } = await fixture(t);
   const receive = await connect();
   for (const _ of responses) {
-    const result = await api("chat", { message: "Hello" }, 503);
+    const result = await api("chat", { message: "Who is bowling next?" }, 503);
     assert.equal(result.error.code, "MODERATION_UNAVAILABLE");
   }
   assert.equal(await db.chatMessage.count({ where: { matchId } }), 0);
@@ -440,9 +440,9 @@ test("identical outcomes reuse a verified line and different outcomes stay disti
 test("moderation quota blocks repeat requests only for the affected model", async t => {
   const calls = provider(t, () => new Response(null, { status: 429, headers: { "retry-after": "90" } }));
   const { api, matchId } = await fixture(t);
-  const first = await api("chat", { message: "Hello" }, 503);
+  const first = await api("chat", { message: "Who is bowling next?" }, 503);
   assert.match(first.error.message, /90 seconds/);
-  const retry = await api("chat", { message: "Hello" }, 503);
+  const retry = await api("chat", { message: "Who is bowling next?" }, 503);
   assert.match(retry.error.message, /rate limited/);
   assert.equal(calls.length, 1);
   assert.equal(commentaryDelay(), 0);

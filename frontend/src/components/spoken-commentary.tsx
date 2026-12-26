@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Ball } from "@/lib/match";
 import { Icon } from "./icons";
 
-export function SpokenCommentary({ feed }: { feed: Ball[] }) {
+export function SpokenCommentary({ feed }: { feed: Pick<Ball, "seq" | "commentary">[] }) {
   const [enabled, setEnabled] = useState(false);
   const [error, setError] = useState("");
   const paused = useRef(false);

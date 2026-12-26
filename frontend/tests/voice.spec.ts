@@ -44,7 +44,7 @@ async function openAsk(page: Page) {
 
 test("review final speech before submission and read only the returned answer", async ({ page, api }) => {
   const questions: string[] = [];
-  await page.route("**/api/matches/demo/ask", route => {
+  await page.route("**/api/matches/engine-test/ask", route => {
     const req = route.request();
     expect(req.headers().authorization).toContain("Bearer ");
     questions.push(req.postDataJSON().question);

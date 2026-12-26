@@ -18,7 +18,7 @@
     "db:status": "prisma migrate status",
     "predb:seed": "npm run db:generate",
     "db:seed": "prisma db seed",
-    "test": "node test/authenticate.test.mjs && node test/engine.test.mjs && node test/simulator.test.mjs && node test/predictions.test.mjs && node test/chat.test.mjs && node test/redisBus.test.mjs",
+    "test": "node test/authenticate.test.mjs && node test/engine.test.mjs && node test/simulator.test.mjs && node test/predictions.test.mjs && node test/chat.test.mjs && node test/redisBus.test.mjs && node test/sportscore.test.mjs",
     "pretest": "npm run build",
     "test:db": "npm run build && node test/persistence.test.mjs && node test/predictions.integration.test.mjs",
     "test:ai": "npm run build && node test/ai.integration.test.mjs",

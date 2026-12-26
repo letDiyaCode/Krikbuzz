@@ -17,7 +17,7 @@ export function useOffline() {
 
 type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
-export function AppAvailability() {
+export function useAppAvailability() {
   const offline = useOffline();
   const [install, setInstall] = useState<InstallEvent>();
   const [failed, setFailed] = useState(false);
@@ -37,17 +37,18 @@ export function AppAvailability() {
       window.removeEventListener("appinstalled", installed);
     };
   }, []);
+  const promptInstall = install && !offline && !failed ? () => {
+    setInstall(undefined);
+    void install.prompt().catch(() => setInstall(install));
+  } : undefined;
+  return { offline, failed, promptInstall };
+}
+
+export function AppAvailability({ offline, failed }: { offline: boolean; failed: boolean }) {
   if (offline) return <div className="app-notice" role="status">
     Offline · Scores may be out of date.
     {!failed && <a href="/offline.html">View saved scorecards</a>}
   </div>;
   if (failed) return <p className="app-notice" role="status">Offline access unavailable.</p>;
-  if (!install) return null;
-  return <div className="app-notice">
-    Keep scorecards available offline
-    <button onClick={() => {
-      setInstall(undefined);
-      void install.prompt().catch(() => setInstall(install));
-    }}>Install Krikbuzz</button>
-  </div>;
+  return null;
 }

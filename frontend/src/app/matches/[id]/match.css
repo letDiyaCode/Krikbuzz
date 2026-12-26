@@ -146,3 +146,8 @@
 .innings-highlights ul { display: grid; gap: .75rem; margin-top: .75rem; font-size: .875rem; }
 .innings-highlights li { border-left: 3px solid var(--accent); padding-left: .75rem; }
 .innings-highlights strong { display: block; }
+
+.real-centre { margin-top: -.65rem; }
+.real-centre .centre-heading { margin-bottom: .45rem; }
+.real-centre .back-link { margin-bottom: 0; }
+.real-centre .prediction { padding-block: .85rem; margin-top: .75rem; }

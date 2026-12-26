@@ -77,7 +77,7 @@ The sixth legal delivery settles the over in the same transaction as the ball. T
 
 POST `/api/matches/:id/chat` accepts only `{"message":"Great shot!"}` from an authenticated fan or admin. The server trims the message and accepts 1–500 Unicode code points. Invalid input returns 400. A successful write returns 201 with the saved chat event, including the authenticated sender’s ID and display name.
 
-Each user has five attempts per rolling ten seconds across all matches. Moderation rejections count toward the limit. A 429 response includes `Retry-After` in seconds. Rejected messages return 422 and are never stored. Gemini moderates configured development and production submissions. Tests and unconfigured development use a limited English word filter. Missing production credentials, provider failures and invalid moderation responses return 503 without saving the message. Storage failures also return 503.
+Each user has five attempts per rolling ten seconds across all matches. Moderation rejections count toward the limit. A 429 response includes `Retry-After` in seconds. Rejected messages return 422 and are never stored. Exact quick replies (Hello, Hi, Great shot!, Well bowled!, What a catch!, 👏) are pre-approved case-insensitively. Gemini moderates other configured development and production submissions. Set CHAT_MODERATION=local in development to use the limited English filter even with a Gemini key. Production ignores this setting. Tests and unconfigured development use a limited English word filter. Missing production credentials, provider failures and invalid moderation responses return 503 without saving the message. Storage failures also return 503.
 
 The current limiter is stored in each backend process, not in PostgreSQL or Redis. This remains an effective limit on a single instance, but replicas do not share quota state. A multi-instance deployment must pin chat writes to one instance or implement distributed rate limiting separately.
 
@@ -185,3 +185,43 @@ Merge commentary by match and ballSeq, buffering an early line until its ball ar
 2. Buffer live arrivals during ordered replay as described in the [handoff design](ARCHITECTURE.md#replay-and-live-handoff). Use WebSocket ping/pong to detect dead peers.
 3. Apply only the next contiguous sequence. Ignore already applied events. After a gap or repeated connection failures, automatic retries and “Retry now” both resume from the last contiguous cursor. Keep the cursor and score together. Load a fresh snapshot only when that state is unavailable, such as after a page reload.
 4. Close overloaded connections with 1013 and service restarts with 1012. Retry using bounded exponential backoff with jitter. Reconcile auxiliary state after connecting.
+
+## SportScore cricket
+
+The dashboard and live page use [SportScore](https://sportscore.com/developers/cricket-api/) exclusively for real matches. The existing `/api/matches` routes, delivery sequence numbers, sockets and prediction engine remain separate. SportScore IDs cannot be used to submit simulator predictions.
+
+| Method | Path | Response |
+| --- | --- | --- |
+| GET | `/api/sportscore` | `{ partial, matches }` with all live matches and yesterday, today and tomorrow's UTC starts. The live list takes precedence over duplicate fixtures. |
+| GET | `/api/sportscore/:id` | `{ game, updated, venue, city, innings, commentary }` for a discovered fixture. Use the opaque ID returned by discovery. Venue and update fields may be absent. |
+
+Only matches in the current SportScore live feed with a started fixture, an active play label and no result qualify as `live`. The dashboard retains other provider-live fixtures as `inactive`, including overnight breaks. Both Live views exclude simulator games and inactive fixtures.
+
+Each game includes team names, available score text and innings, start time, competition, status and any reported result. Player innings and ball data are independent. An empty array indicates unavailable coverage. The commentary list contains innings, overs, delivery runs and provider extra codes. No wicket, narrative or voice data is inferred. A pairing link can return a different encounter, so the backend checks its start time and returns 404 on a mismatch. A partial listing indicates failed feeds or skipped malformed entries. A 503 indicates discovery or detail data is unavailable, including local throttling.
+
+KrikbuzzLive/1.0 uses the SportScore v1 cricket live list, dated fixtures and match-by-slug endpoints. Live list and today's fixtures refresh on demand every 60 seconds, live details every 30 seconds and other data every five minutes. Identical requests share a promise. A per-process bucket allows twelve initial calls and refills one every ten seconds, reserving four credits for discovery. HTTP 429 pauses new requests for at least one minute and respects longer Retry-After delays. Use one provider process per egress IP or coordinate limits across replicas before scaling. Every surface displaying results must retain the visible [Powered by SportScore](https://sportscore.com/) credit.
+
+### Real match centre
+
+The UI exposes `/matches/sportscore/:id` during active play only. The inline details view remains available for fixtures and results. Real games use SportScore score snapshots and delivery totals. Individual player names per delivery, wickets per delivery and prediction standings are omitted when unverified.
+
+- `GET /api/sportscore/:id/chat` returns the last 50 approved messages for that live fixture. The browser polls every five seconds. Rooms are temporary, bounded to 128 per process and cleared on restart. Separate server instances do not share this history.
+- `POST /api/sportscore/:id/chat` accepts an authenticated fan's message using the existing moderation and rate limits.
+- `POST /api/sportscore/:id/ask` accepts an authenticated fan's question. Answers are selected from scorecard facts with deterministic fallbacks for supported questions.
+
+Fan routes return HTTP 409 outside active play. The simulator's persisted chat, predictions and WebSocket routes remain independent.
+
+### Score updates without delivery coverage
+
+When SportScore identifies the batting side and supplies innings totals without current deliveries, the Match centre compares successive score snapshots. The first observation is a baseline. Changes are grouped by observation, using six legal balls per over. A change with no additional legal balls stays a score update. A lower total or ball count is shown as a revision. The feed does not infer shot type, extras or the order of scoring events. Supplied ball data takes priority.
+
+Recording uses the existing detail poll while the page is open. The browser stores up to 200 public observations per fixture for eight fixtures under `krikbuzz:sportscore:snapshots:v1`. History is local to that browser, with in-memory operation when storage is disabled. Refreshing can restore observations, but missed deliveries cannot be backfilled from totals. Opt-in speech reads the latest change using browser speech synthesis.
+
+### SportScore prediction standings
+
+- `GET /api/sportscore/:id` includes a nullable `prediction` containing the innings, upcoming over and batting team. No window opens for a score-only feed, a stale snapshot, a break or a finished fixture.
+- `POST /api/sportscore/:id/predictions` accepts authenticated fans' `innings`, `over` and `bucket`. The server checks the latest cached SportScore target and enforces one pick per fan, fixture, innings and over. The lock follows the provider feed, which can lag the field. Closed windows and duplicate picks return 409.
+- `GET /api/sportscore/:id/leaderboard` returns `leaderboard` and `waiting`. Reads settle outstanding picks when SportScore supplies six legal deliveries in sequence and the runs including extras reconcile with the over total. Incomplete or unavailable overs stay unscored. The leaderboard and Ranks panel poll every 15 seconds. Results are stored in PostgreSQL separately from the simulator and use the same 10/3/0 scoring.
+- The match response also includes a nullable `inningsTarget` with the batting team, its innings number and current runs (baseline). This requires a live score updated within 90 seconds and works without delivery coverage.
+- `POST /api/sportscore/:id/innings-picks` accepts the target plus a zero-based choice of 0–9, 10–29 or 30+ additional runs. Each fan gets one pick per team innings. The server rejects changed targets and duplicates.
+- `GET /api/sportscore/:id/my-picks` requires authentication and returns only the caller's innings and over picks. This route and leaderboard reads settle innings from SportScore totals after an innings break, ten wickets, a change of side or innings, or match completion. Exact picks earn 10, adjacent picks 3 and other picks 0. Unverified totals remain pending.

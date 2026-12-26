@@ -1,5 +1,5 @@
 // Bump the shell version whenever the offline document or icons change.
-const shell = "krikbuzz-shell-v2";
+const shell = "krikbuzz-shell-v3";
 const assets = ["/offline.html", "/icon-180.png", "/icon-192.png", "/icon-512.png", "/manifest.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
@@ -28,7 +28,7 @@ self.addEventListener("fetch", event => {
     return;
   }
   // Never intercept API calls, RSC data or private requests. No navigation responses are stored.
-  if (request.mode !== "navigate" || !/^\/(?:live|leaderboard|matches\/[A-Za-z0-9_-]+)?\/?$/.test(url.pathname)) return;
+  if (request.mode !== "navigate" || !/^\/(?:live|leaderboard|matches\/(?:sportscore\/)?[A-Za-z0-9_-]+)?\/?$/.test(url.pathname)) return;
   event.respondWith(fetch(request).catch(async () => {
     const cache = await caches.open(shell);
     return await cache.match("/offline.html") || Response.error();
@@ -38,7 +38,7 @@ self.addEventListener("fetch", event => {
 self.addEventListener("push", event => {
   if (!event.data) return;
   const { matchId, seq, title, body } = event.data.json();
-  if (typeof matchId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(matchId) ||
+  if (matchId === "demo" || typeof matchId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(matchId) ||
       !Number.isSafeInteger(seq) || seq < 1 || typeof title !== "string" || typeof body !== "string") return;
   event.waitUntil(self.registration.showNotification(title, {
     body, tag: `wicket-${matchId}-${seq}`, data: { matchId },
@@ -48,7 +48,7 @@ self.addEventListener("push", event => {
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   const matchId = event.notification.data?.matchId;
-  if (typeof matchId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(matchId)) return;
+  if (matchId === "demo" || typeof matchId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(matchId)) return;
   const url = new URL(`/matches/${matchId}`, self.location.origin).href;
   event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(windows => {
     const match = windows.find(client => client.url === url);

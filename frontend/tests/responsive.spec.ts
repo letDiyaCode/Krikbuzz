@@ -29,9 +29,12 @@ for (const [width, height] of screens) {
     test.use({ viewport: { width, height }, hasTouch: width < 1024 });
     test("dashboard, match panels and leaderboard fit the viewport", async ({ page }) => {
       await page.goto("/");
-      await expect(page.getByText("Mumbai vs Delhi")).toBeVisible();
+      await expect(page.getByText("Test Series Australia vs New Zealand")).toBeVisible();
       await checkLayout(page);
-      await button(page, "Create account").click();
+      await expect(page.getByRole("heading", { name: "Matches", exact: true })).toBeInViewport();
+      await expect(page.getByText("228/10")).toBeInViewport();
+      await button(page, "Sign in").click();
+      await button(page, "New here? Create account").click();
       await expect(page.getByRole("dialog")).toBeVisible();
       await checkLayout(page);
       await page.keyboard.press("Escape");
@@ -39,7 +42,9 @@ for (const [width, height] of screens) {
       await page.getByRole("link", { name: /Live matches/ }).click();
       await expect(page.getByRole("heading", { name: "Live matches" })).toBeVisible();
       await checkLayout(page);
-      await page.getByRole("link", { name: /Match centre/ }).click();
+      await expect(page.getByText("Mumbai vs Delhi")).toHaveCount(0);
+      await expect(page.getByText("Test Series Australia vs New Zealand")).toBeVisible();
+      await page.goto("/matches/engine-test");
       await expect(page.getByText("Connected", { exact: true })).toBeVisible();
       await checkLayout(page);
       const feed = page.getByRole("heading", { name: "Ball by ball" });

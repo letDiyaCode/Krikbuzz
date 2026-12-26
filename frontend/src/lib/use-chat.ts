@@ -11,7 +11,8 @@ function recent(items: Message[]) {
     a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).slice(-50);
 }
 
-export function useChat(id: string) {
+export function useChat(id: string, source: "matches" | "sportscore" = "matches") {
+  const path = `/${source}/${encodeURIComponent(id)}`;
   const [messages, setMessages] = useState<Message[]>();
   const [failed, setFailed] = useState(false);
   const pending = useRef<Message[] | null>(null);
@@ -27,7 +28,7 @@ export function useChat(id: string) {
     const arriving: Message[] = [];
     pending.current = arriving;
     try {
-      const result = await request<{ messages: Message[] }>(`/matches/${encodeURIComponent(id)}/chat`, { signal });
+      const result = await request<{ messages: Message[] }>(`${path}/chat`, { signal });
       if (signal?.aborted || pending.current !== arriving) return;
       setMessages(recent([...result.messages, ...arriving]));
       setFailed(false);
@@ -36,7 +37,7 @@ export function useChat(id: string) {
     } finally {
       if (pending.current === arriving) pending.current = null;
     }
-  }, [id]);
+  }, [path]);
 
-  return { messages, failed, merge, refresh };
+  return { id, path, messages, failed, merge, refresh };
 }

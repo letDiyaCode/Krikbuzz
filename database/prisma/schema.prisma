@@ -50,6 +50,8 @@ model User {
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
   predictions  Prediction[]
+  sportScorePredictions SportScorePrediction[]
+  inningsPicks InningsPick[]
   chatMessages ChatMessage[]
   pushDevices  PushDevice[]
 }
@@ -245,4 +247,35 @@ model WicketAlert {
 
   @@id([deviceId, matchId])
   @@index([matchId])
+}
+
+// SportScore fixtures do not belong to the simulator's Match or Innings tables.
+model SportScorePrediction {
+  fixtureId String
+  innings   Int
+  over      Int
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  team      String
+  bucket    String
+  points    Int?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([fixtureId, innings, over, userId])
+  @@index([fixtureId, points])
+}
+
+model InningsPick {
+  fixtureId String
+  team String
+  innings Int
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  baseline Int
+  choice Int
+  finalRuns Int?
+  points Int?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([fixtureId, team, innings, userId])
 }

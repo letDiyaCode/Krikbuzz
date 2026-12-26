@@ -1,3 +1,4 @@
+import { sportScoreRouter } from "./modules/sportscore/routes.js";
 import { notificationRouter } from "./modules/notifications/routes.js";
 import cors from "cors";
 import express from "express";
@@ -14,6 +15,7 @@ app.use(cors({ origin: [env.frontendOrigin] }));
 app.use(express.json({ limit: "100kb" }));
 
 export const apiRouter = express.Router();
+apiRouter.use("/sportscore", sportScoreRouter);
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/matches", matchRouter);
 apiRouter.use("/matches", chatRouter);
