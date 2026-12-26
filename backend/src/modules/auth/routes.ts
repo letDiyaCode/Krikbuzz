@@ -14,6 +14,8 @@ const loginBody = z.strictObject({
 
 const signupBody = loginBody.extend({
   name: z.string().trim().min(1).max(100).regex(/^[^\x00-\x1f\x7f]+$/),
+  role: z.enum(["FAN", "ADMIN"]).default("FAN"),
+  invitationCode: z.string().trim().max(256).optional(),
 });
 
 export const authRouter = Router();
@@ -25,7 +27,8 @@ authRouter.post("/signup", async (req, res) => {
     const message = field === "name" ? "Provide a name of 1–100 characters."
       : field === "email" ? "Provide a valid email address."
       : field === "password" ? "Use a nonblank password of at least 8 characters and at most 72 bytes."
-      : "Provide only name, email and password.";
+      : field === "role" ? "Choose Fan or Admin."
+      : "Provide only name, email, password, role and invitation code.";
     throw new ApiError(400, "INVALID_SIGNUP", message);
   }
 

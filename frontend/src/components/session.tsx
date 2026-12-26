@@ -113,6 +113,7 @@ function AuthForm({ mode, onSuccess }: { mode: "login" | "signup"; onSuccess: (r
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [role, setRole] = useState<"FAN" | "ADMIN">("FAN");
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
@@ -123,7 +124,11 @@ function AuthForm({ mode, onSuccess }: { mode: "login" | "signup"; onSuccess: (r
     const email = String(form.get("email")).trim();
     const password = String(form.get("password"));
     const name = String(form.get("name")).trim();
+    const invitationCode = String(form.get("invitationCode")).trim();
     if (signup && !name) return setError("Enter a display name.");
+    if (signup && role === "ADMIN" && !invitationCode) {
+      return setError("Enter the administrator invitation code.");
+    }
     if (!password.trim() || new TextEncoder().encode(password).length > 72) {
       return setError("Use a nonblank password of 8 or more characters, up to 72 bytes.");
     }
@@ -132,7 +137,10 @@ function AuthForm({ mode, onSuccess }: { mode: "login" | "signup"; onSuccess: (r
     const { signal } = controller.current = new AbortController();
     try {
       const result = await request<Session>(`/auth/${mode}`, {
-        body: signup ? { name, email, password } : { email, password }, signal,
+        body: signup
+          ? { name, email, password, role, ...(role === "ADMIN" ? { invitationCode } : {}) }
+          : { email, password },
+        signal,
       });
       if (!signal.aborted) onSuccess(result);
     } catch (err) {
@@ -148,6 +156,15 @@ function AuthForm({ mode, onSuccess }: { mode: "login" | "signup"; onSuccess: (r
       {signup && <>
         <Label htmlFor="name">Display name</Label>
         <Input id="name" name="name" autoComplete="nickname" maxLength={100} required />
+        <Label htmlFor="role">Account type</Label>
+        <select id="role" name="role" className="input" value={role} onChange={event => setRole(event.currentTarget.value as "FAN" | "ADMIN")}>
+          <option value="FAN">Fan</option>
+          <option value="ADMIN">Admin</option>
+        </select>
+        {role === "ADMIN" && <>
+          <Label htmlFor="invitationCode">Administrator invitation code</Label>
+          <Input id="invitationCode" name="invitationCode" type="password" autoComplete="off" maxLength={256} required />
+        </>}
       </>}
       <Label htmlFor="email">Email</Label>
       <Input id="email" name="email" type="email" autoComplete="email" maxLength={254} required />

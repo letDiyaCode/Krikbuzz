@@ -34,6 +34,7 @@ if (redisUrl) {
     throw new Error("REDIS_URL must be a redis:// or rediss:// URL with a host");
   }
 }
+const adminSignupInviteCode = process.env.ADMIN_SIGNUP_INVITE_CODE?.trim() || undefined;
 const simulator = process.env.SIMULATOR_ENABLED ?? "true";
 if (!["true", "false"].includes(simulator)) throw new Error("SIMULATOR_ENABLED must be true or false");
 
@@ -61,6 +62,7 @@ if (vapid) {
 export const env = {
   vapid,
   redisUrl,
+  adminSignupInviteCode,
   simulatorEnabled: simulator === "true",
   geminiKey: process.env.GEMINI_API_KEY?.trim(),
   geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite",

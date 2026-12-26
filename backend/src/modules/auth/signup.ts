@@ -1,17 +1,37 @@
 import bcrypt from "bcrypt";
+import { timingSafeEqual } from "node:crypto";
 import { signingKey, signToken } from "./token.js";
 import { getPrisma } from "../../database/prisma.js";
 import { ApiError } from "../../errors/ApiError.js";
 import { Prisma } from "../../generated/prisma/client.js";
+import { env } from "../../config/env.js";
 
 function duplicateEmail() {
   return new ApiError(409, "EMAIL_IN_USE", "Email is already registered.");
 }
 
-export async function signup(input: { name: string; email: string; password: string }) {
+export async function signup(input: {
+  name: string;
+  email: string;
+  password: string;
+  role: "FAN" | "ADMIN";
+  invitationCode?: string;
+}) {
   const key = signingKey();
   const db = getPrisma();
-  const { name, email, password } = input;
+  const { name, email, password, role, invitationCode } = input;
+
+  if (role === "ADMIN") {
+    const configured = env.adminSignupInviteCode;
+    const supplied = invitationCode?.trim();
+    const valid = configured && supplied &&
+      configured.length === supplied.length &&
+      timingSafeEqual(Buffer.from(configured), Buffer.from(supplied));
+    if (!valid) {
+      throw new ApiError(403, "INVALID_INVITATION", "A valid administrator invitation code is required.");
+    }
+  }
+
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (existing) throw duplicateEmail();
 
@@ -19,7 +39,7 @@ export async function signup(input: { name: string; email: string; password: str
   try {
     return await db.$transaction(async (tx) => {
       const user = await tx.user.create({
-        data: { name, email, passwordHash, role: "FAN" },
+        data: { name, email, passwordHash, role },
         select: { id: true, name: true, email: true, role: true },
       });
 
