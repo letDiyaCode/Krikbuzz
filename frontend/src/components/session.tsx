@@ -24,6 +24,32 @@ export function useSession() {
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("krikbuzz_session");
+
+      if (saved) {
+        const parsed: Session = JSON.parse(saved);
+
+        const payload = parsed.token.split(".")[1]
+          .replaceAll("-", "+")
+          .replaceAll("_", "/");
+
+        const { exp } = JSON.parse(atob(payload));
+
+        if (typeof exp === "number" && exp * 1000 > Date.now()) {
+          setSession(parsed);
+        } else {
+          localStorage.removeItem("krikbuzz_session");
+        }
+      }
+    } catch {
+      localStorage.removeItem("krikbuzz_session");
+    }
+  }, []);
+
+
   const [mode, setMode] = useState<Mode | null>(null);
   const [expired, setExpired] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -47,7 +73,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [mode]);
 
   function signOut() {
+    localStorage.removeItem("krikbuzz_session");
     setSession(null);
+    setExpired(true);
     setMode(null);
   }
 
@@ -72,7 +100,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           </div>
         )}
         {(mode === "signup" || mode === "login") && (
-          <AuthForm key={mode} mode={mode} onSuccess={result => { setSession(result); setMode(null); }} />
+          <AuthForm key={mode} mode={mode} onSuccess={result => { localStorage.setItem("krikbuzz_session", JSON.stringify(result)); setSession(result); setMode(null); }} />
         )}
       </dialog>
     </SessionContext.Provider>
