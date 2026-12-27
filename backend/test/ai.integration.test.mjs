@@ -154,9 +154,8 @@ test("persistent moderation outage is bounded and never logs the message or key"
   assert.deepEqual(await api("chat"), { messages: [] });
 });
 
-test("quota failures, timeouts, blocked candidates and malformed verdicts fail closed", async t => {
+test("timeouts, blocked candidates and malformed verdicts fail closed", async t => {
   const responses = [
-    () => new Response(null, { status: 429 }),
     () => { throw new DOMException("Timed out", "TimeoutError"); },
     () => reply({ verdict: "approved" }, "SAFETY"),
     () => reply({ verdict: "maybe" }),
@@ -258,6 +257,8 @@ test("failed jobs back off, recover and discard invented commentary figures", as
   assert.ok(failed.availableAt.getTime() >= start + 5000);
   await work();
   assert.equal(calls.length, 1);
+  const later = Date.now() + 61000;
+  t.mock.method(Date, "now", () => later);
   await db.commentary.update({ where: { id: failed.id }, data: { availableAt: new Date(0) } });
   await work();
   const saved = await job();
@@ -406,4 +407,44 @@ test("inconsistent innings data cannot produce highlights", async t => {
   const [summary] = (await api("summaries")).summaries;
   assert.equal(summary.status, "unavailable");
   assert.deepEqual(summary.highlights, []);
+});
+
+test("new live commentary goes first after a long outage and older jobs still recover", async t => {
+  const calls = provider(t, input => reply(input.outcome));
+  const { matchId, add, api } = await fixture(t);
+  for (let i = 0; i < 4; i++) await add();
+  await db.commentary.updateMany({
+    where: { ball: { matchId } }, data: { status: "FAILED", attempts: 4, availableAt: new Date(0) },
+  });
+  await add({ batRuns: 4 });
+  await processCommentary(matchId, false);
+  assert.equal(calls.length, 1);
+  assert.equal((await api("balls/5")).commentary, "Four!");
+  await processCommentary(matchId);
+  assert.equal(calls.length, 2);
+  assert.equal(await db.commentary.count({ where: { ball: { matchId }, status: "FAILED" } }), 3);
+});
+
+test("identical outcomes reuse a verified line and different outcomes stay distinct", async t => {
+  const calls = provider(t, input => reply(input.outcome + " Brilliant!"));
+  const { add, work, api } = await fixture(t);
+  for (const batRuns of [4, 4, 6]) {
+    await add({ batRuns });
+    await work();
+  }
+  assert.equal(calls.length, 2);
+  assert.equal((await api("balls/2")).commentary, "Four! Brilliant!");
+  assert.equal((await api("balls/3")).commentary, "Six! Brilliant!");
+});
+
+test("moderation quota blocks repeat requests only for the affected model", async t => {
+  const calls = provider(t, () => new Response(null, { status: 429, headers: { "retry-after": "90" } }));
+  const { api, matchId } = await fixture(t);
+  const first = await api("chat", { message: "Hello" }, 503);
+  assert.match(first.error.message, /90 seconds/);
+  const retry = await api("chat", { message: "Hello" }, 503);
+  assert.match(retry.error.message, /rate limited/);
+  assert.equal(calls.length, 1);
+  assert.equal(commentaryDelay(), 0);
+  assert.equal(await db.chatMessage.count({ where: { matchId } }), 0);
 });

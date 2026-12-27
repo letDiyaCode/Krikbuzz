@@ -1,7 +1,7 @@
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../database/prisma.js";
 import type { Ball, Innings } from "../../generated/prisma/client.js";
-import { generateJson } from "./gemini.js";
+import { geminiFailure, generateJson } from "./gemini.js";
 
 const categories = ["batting", "partnership", "bowling"] as const;
 const runs = (n: number) => `${n} run${n === 1 ? "" : "s"}`;
@@ -99,8 +99,8 @@ export async function processSummary(matchId?: string) {
   if (env.geminiKey) {
     try {
       highlights = await compose(choices);
-    } catch {
-      console.warn("Gemini summary failed", inningsId, attempts + 1);
+    } catch (error) {
+      console.warn("Gemini summary failed", inningsId, attempts + 1, geminiFailure(error));
       if (attempts < 2) {
         await db.inningsSummary.updateMany({
           where, data: { availableAt: new Date(Date.now() + 5000 * 2 ** attempts) },

@@ -43,6 +43,11 @@ process.on("SIGTERM", shutdown);
 
 server.listen(env.port, () => {
   if (stopping) return;
+  if (!env.geminiKey) {
+    console.warn("Gemini disabled: set GEMINI_API_KEY on this backend and redeploy. Commentary is paused, summaries and answers use scorecard data, and production chat is blocked.");
+  } else {
+    console.info("GEMINI_API_KEY is configured. Provider access has not yet been verified.");
+  }
   stopCommentary = startCommentaryWorker();
   if (env.databaseUrl && env.vapid) stopWickets = startWicketWorker();
   if (env.databaseUrl) stopSummaries = startSummaryWorker();

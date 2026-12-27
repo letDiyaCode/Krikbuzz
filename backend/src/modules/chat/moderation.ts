@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
-import { GeminiRequestError, generateJson } from "../ai/gemini.js";
+import { GeminiRequestError, geminiFailure, generateJson, modelDelay } from "../ai/gemini.js";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../errors/ApiError.js";
 
@@ -45,13 +45,12 @@ export async function requireApproval(message: string, moderate: ChatModerator |
   try {
     verdict = await moderate?.(message);
   } catch (error) {
-    // Never log provider bodies, credentials, user IDs or fan messages.
-    const reason = error instanceof GeminiRequestError ? `HTTP ${error.status}`
-      : error instanceof DOMException && error.name === "TimeoutError" ? "timeout"
-      : error instanceof TypeError ? "network"
-      : error instanceof Error && error.message === "Gemini unavailable" ? "capacity"
-      : "invalid or blocked response";
-    console.error("Chat moderation failed", reason);
+    console.error("Chat moderation failed", geminiFailure(error));
+    if (error instanceof GeminiRequestError && error.status === 429) {
+      const seconds = Math.max(1, Math.ceil(modelDelay(env.moderationModel) / 1000));
+      throw new ApiError(503, "MODERATION_UNAVAILABLE",
+        `Message not sent. Chat moderation is rate limited. Try again in ${seconds} seconds.`);
+    }
     verdict = undefined;
   }
   if (verdict === "rejected") {
