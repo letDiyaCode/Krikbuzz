@@ -34,6 +34,8 @@ async function commentary(ball: Ball) {
     "Write one short natural English cricket commentary sentence, starting with the exact outcome provided. " +
     "Use only this ball. No names, other numbers, match context, shot details, locations or predictions. Maximum 140 characters.",
     input,
+    undefined,
+    "commentary",
   );
   // If the model changes the result or adds figures, keep only the verified outcome.
   const suffix = line.slice(outcome.length);

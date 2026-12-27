@@ -26,7 +26,11 @@ const geminiModerator: ChatModerator = async message => {
   const check = () => generateJson(
     "Moderate cricket fan chat in any language. Reject abuse, harassment, slurs, threats and disguised abuse. " +
     "Approve harmless greetings and respectful banter. Return exactly one verdict.",
-    { message }, responseSchema, env.moderationModel, deadline,
+    { message },
+    responseSchema,
+    env.moderationModel,
+    deadline,
+    "chat",
   );
   const result = await check().catch(async error => {
     if (!(error instanceof GeminiRequestError) || ![500, 502, 503, 504].includes(error.status)) throw error;

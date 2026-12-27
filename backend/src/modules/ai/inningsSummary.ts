@@ -59,7 +59,11 @@ async function compose(choices: Choices) {
   const properties = Object.fromEntries(categories.map(key => [key, { type: "STRING", enum: choices[key] }]));
   const result = await generateJson(
     "Compose a concise cricket recap. Pick one verified sentence per category for a varied, informative three-line summary.",
-    choices, { type: "OBJECT", properties, required: categories },
+    choices,
+    { type: "OBJECT", properties, required: categories },
+    undefined,
+    undefined,
+    "highlights",
   );
   if (!result || typeof result !== "object") throw new Error("Invalid summary");
   return categories.map(category => {

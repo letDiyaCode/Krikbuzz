@@ -72,6 +72,6 @@ export async function answerQuestion(matchId: string, question: string) {
 
   if (!facts) return unavailable;
   // The model can choose phrasing only. No raw question or invented values reach the answer.
-  return choose("Choose the clearest cricket answer from the verified alternatives.", facts, facts)
+  return choose("Choose the clearest cricket answer from the verified alternatives.", facts, facts, "askAi",)
     .catch(() => facts[0]);
 }
