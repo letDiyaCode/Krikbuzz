@@ -64,6 +64,7 @@ export const env = {
   simulatorEnabled: simulator === "true",
   geminiKey: process.env.GEMINI_API_KEY?.trim(),
   geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-3.1-flash-lite",
+  moderationModel: process.env.GEMINI_MODERATION_MODEL?.trim() || undefined,
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: process.env.JWT_SECRET,
   nodeEnv,

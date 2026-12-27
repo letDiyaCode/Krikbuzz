@@ -1,7 +1,7 @@
 import { env } from "../../config/env.js";
 import { getPrisma } from "../../database/prisma.js";
 import type { Ball } from "../../generated/prisma/client.js";
-import { generateLine } from "./gemini.js";
+import { commentaryDelay, generateLine } from "./gemini.js";
 
 export type CommentaryEvent = {
   type: "commentary"; matchId: string; ballSeq: number; text: string;
@@ -85,11 +85,11 @@ export function startCommentaryWorker() {
   let timer: NodeJS.Timeout | undefined;
   async function tick() {
     try {
-      await processCommentary();
+      if (!commentaryDelay()) await processCommentary();
     } catch {
       console.error("Commentary polling failed");
     }
-    if (!stopped) timer = setTimeout(() => { running = tick(); }, 1000);
+    if (!stopped) timer = setTimeout(() => { running = tick(); }, Math.max(1000, commentaryDelay()));
   }
   let running = tick();
   return async () => {

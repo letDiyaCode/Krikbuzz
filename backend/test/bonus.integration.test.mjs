@@ -14,10 +14,10 @@ const frontend = new URL("../../frontend/", import.meta.url);
 const requireFrontend = createRequire(new URL("package.json", frontend));
 const { chromium, expect } = requireFrontend("@playwright/test");
 
-async function startFrontend(t, port) {
+async function startFrontend(t, port, apiPort) {
   const next = requireFrontend.resolve("next/dist/bin/next");
   const options = { cwd: frontend, env: { ...process.env, NODE_ENV: "production",
-    NEXT_PUBLIC_API_ORIGIN: "http://localhost:4000" } };
+    NEXT_PUBLIC_API_ORIGIN: `http://127.0.0.1:${apiPort}` } };
   const build = spawn(process.execPath, [next, "build"], { ...options, stdio: "inherit" });
   assert.equal((await once(build, "exit"))[0], 0);
   const child = spawn(process.execPath, [next, "start", "-H", "127.0.0.1", "-p", String(port)],
@@ -64,13 +64,14 @@ function device(subscription) {
 test("one remote wicket drives the live score, alerts, highlights, voice answer and offline recovery",
   { timeout: 150000 }, async t => {
     const uiPort = await freePort();
-    await startFrontend(t, uiPort);
+    const apiPort = await freePort();
+    await startFrontend(t, uiPort, apiPort);
     const origin = `http://127.0.0.1:${uiPort}`;
     const redisPort = await freePort();
     const stopRedis = await broker(redisPort);
     const keys = generateVAPIDKeys();
     Object.assign(process.env, {
-      DATABASE_URL: process.env.TEST_DATABASE_URL, NODE_ENV: "test", FRONTEND_ORIGIN: origin,
+      DATABASE_URL: process.env.TEST_DATABASE_URL, NODE_ENV: "production", FRONTEND_ORIGIN: origin,
       REDIS_URL: `redis://127.0.0.1:${redisPort}`, JWT_SECRET: randomUUID(), GEMINI_API_KEY: "test-only",
       VAPID_SUBJECT: "mailto:test@example.org", VAPID_PUBLIC_KEY: keys.publicKey, VAPID_PRIVATE_KEY: keys.privateKey,
     });
@@ -111,7 +112,7 @@ test("one remote wicket drives the live score, alerts, highlights, voice answer 
         ]);
       } finally { await disconnectDatabase(); }
     });
-    server.listen(4000, "127.0.0.1");
+    server.listen(apiPort, "127.0.0.1");
     await Promise.all([once(server, "listening"), once(writer, "message"),
       once(hub.bus.publisher, "ready"), once(hub.bus.subscriber, "ready")]);
     assert.equal(await db.wicketAlert.count(), 0, "Use an isolated database with no other push subscriptions");
@@ -127,12 +128,14 @@ test("one remote wicket drives the live score, alerts, highlights, voice answer 
       assert.deepEqual((await done)[0], { ok: true });
     }
 
-    let recaps = 0;
+    let recaps = 0, moderationCalls = 0;
     const fetch = globalThis.fetch;
     t.mock.method(globalThis, "fetch", async (url, init) => {
       if (!String(url).startsWith("https://generativelanguage.googleapis.com/")) return fetch(url, init);
       const schema = JSON.parse(init.body).generationConfig.responseSchema;
-      if (schema.properties) recaps++;
+      if (schema.properties?.verdict) {
+        if (++moderationCalls === 1) return new Response(null, { status: 503 });
+      } else if (schema.properties) recaps++;
       const value = schema.properties
         ? Object.fromEntries(Object.entries(schema.properties).map(([key, field]) => [key, field.enum[0]]))
         : schema.enum[0];
@@ -162,9 +165,11 @@ test("one remote wicket drives the live score, alerts, highlights, voice answer 
     await button("Submit prediction").click();
     await expect(page.getByText(/Prediction saved/)).toBeVisible();
     const chat = page.getByLabel("Chat message");
-    await chat.fill("Great bowling!");
+    await chat.fill("hello");
     await chat.press("Enter");
-    await expect(page.getByText("Great bowling!")).toHaveCount(1);
+    await expect(page.getByRole("log").getByText("hello", { exact: true })).toHaveCount(1);
+    assert.equal(moderationCalls, 2);
+    await expect(chat).toHaveValue("");
 
     const channel = `krikbuzz:v1:match:${matchId}`;
     await expect.poll(async () => Number((await hub.bus.publisher.pubsub("NUMSUB", channel))[1])).toBe(1);
@@ -216,7 +221,7 @@ test("one remote wicket drives the live score, alerts, highlights, voice answer 
     await expect(page.getByText("Wicket alerts off.")).toBeVisible();
     assert.equal(await db.pushDevice.count({ where: { endpoint } }), 0);
     const storage = await page.evaluate(() => JSON.stringify(localStorage));
-    for (const secret of [email, endpoint, "Bonus fan", "Great bowling!", "Bearer", "first innings?"]) {
+    for (const secret of [email, endpoint, "Bonus fan", "hello", "Bearer", "first innings?"]) {
       assert.ok(!storage.includes(secret));
     }
     await context.setOffline(true);

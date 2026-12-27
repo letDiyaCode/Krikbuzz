@@ -9,7 +9,7 @@ if (!process.env.TEST_DATABASE_URL) throw new Error("Set TEST_DATABASE_URL to a 
 Object.assign(process.env, {
   NODE_ENV: "production", DATABASE_URL: process.env.TEST_DATABASE_URL,
   FRONTEND_ORIGIN: "https://example.test", JWT_SECRET: randomUUID(),
-  GEMINI_API_KEY: "test-only", GEMINI_MODEL: "test-model",
+  GEMINI_API_KEY: "test-only", GEMINI_MODEL: "test-model", GEMINI_MODERATION_MODEL: "models/test-moderator",
 });
 
 const { app } = await import("../dist/app.js");
@@ -18,7 +18,7 @@ const { getPrisma, disconnectDatabase } = await import("../dist/database/prisma.
 const { persistDelivery } = await import("../dist/engine/persistence.js");
 const { signToken, signingKey } = await import("../dist/modules/auth/token.js");
 const { processCommentary, onCommentarySaved } = await import("../dist/modules/ai/commentary.js");
-const { generateLine } = await import("../dist/modules/ai/gemini.js");
+const { generateLine, commentaryDelay } = await import("../dist/modules/ai/gemini.js");
 
 const db = getPrisma();
 const http = globalThis.fetch;
@@ -107,7 +107,7 @@ async function fixture(t) {
 }
 
 test("moderation precedes storage and broadcast, rejected attempts consume quota", async t => {
-  const calls = provider(t, ({ message }) => reply(message === "Welcome" ? "approved" : "rejected"));
+  const calls = provider(t, ({ message }) => reply({ verdict: message === "Welcome" ? "approved" : "rejected" }));
   const { api, connect, add, user } = await fixture(t);
   const receive = await connect();
   await api("chat", { message: "Welcome" }, 401, false);
@@ -116,7 +116,11 @@ test("moderation precedes storage and broadcast, rejected attempts consume quota
   const saved = await api("chat", { message: " Welcome " }, 201);
   assert.equal(saved.userId, user.id);
   assert.deepEqual(calls[0].input, { message: "Welcome" });
-  assert.deepEqual(calls[0].options, ["approved", "rejected"]);
+  assert.equal(calls[0].url, "https://generativelanguage.googleapis.com/v1beta/models/test-moderator:generateContent");
+  assert.deepEqual(JSON.parse(calls[0].init.body).generationConfig.responseSchema, {
+    type: "OBJECT", required: ["verdict"],
+    properties: { verdict: { type: "STRING", enum: ["approved", "rejected"] } },
+  });
   for (let i = 0; i < 4; i++) await api("chat", { message: "Reject this" }, 422);
   await api("chat", { message: "Welcome" }, 429);
   assert.equal(calls.length, 5);
@@ -125,12 +129,37 @@ test("moderation precedes storage and broadcast, rejected attempts consume quota
   assert.deepEqual((await receive(2)).map(event => event.type), ["chat", "ball"]);
 });
 
+test("a transient Gemini error retries only moderation and sends hello exactly once", async t => {
+  const calls = provider(t, (_, attempt) => attempt === 1 ? new Response(null, { status: 503 })
+    : Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [
+      { thought: true, text: "internal" }, { text: '{"verdict":' }, { text: '"approved"}' },
+    ] } }] }));
+  const { api, connect, add } = await fixture(t);
+  const receive = await connect();
+  const saved = await api("chat", { message: "hello" }, 201);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].init.signal, calls[1].init.signal);
+  await add();
+  assert.deepEqual((await receive(2)).map(event => event.type), ["chat", "ball"]);
+  assert.deepEqual(await api("chat"), { messages: [saved] });
+});
+
+test("persistent moderation outage is bounded and never logs the message or key", async t => {
+  const calls = provider(t, () => new Response("secret response body", { status: 503 }));
+  const log = t.mock.method(console, "error", () => {});
+  const { api } = await fixture(t);
+  await api("chat", { message: "private draft" }, 503);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(log.mock.calls.map(call => call.arguments), [["Chat moderation failed", "HTTP 503"]]);
+  assert.deepEqual(await api("chat"), { messages: [] });
+});
+
 test("quota failures, timeouts, blocked candidates and malformed verdicts fail closed", async t => {
   const responses = [
     () => new Response(null, { status: 429 }),
     () => { throw new DOMException("Timed out", "TimeoutError"); },
-    () => reply("approved", "SAFETY"),
-    () => reply("maybe"),
+    () => reply({ verdict: "approved" }, "SAFETY"),
+    () => reply({ verdict: "maybe" }),
     () => new Response("not JSON"),
   ];
   provider(t, (_, n) => responses[n - 1]());
@@ -223,6 +252,7 @@ test("failed jobs back off, recover and discard invented commentary figures", as
   const start = Date.now();
   await work();
   const failed = await job();
+  assert.ok(commentaryDelay() > 0);
   assert.equal(failed.status, "FAILED");
   assert.equal(failed.text, null);
   assert.ok(failed.availableAt.getTime() >= start + 5000);
